@@ -312,6 +312,8 @@ var idioms = []*Idiom{
 	{ID: "IDIOM.HEAVY_RAIN_JP", SenseID: "WEATHER.02", Surface: "雪に負ける", Literal: "WEATHER.02", Gloss: "snow is so heavy that movement fails", Formal: 0.5, Lang: "ja"},
 	{ID: "IDIOM.SNOW_FALLS_HARD", SenseID: "WEATHER.02", Surface: "雪が降り積もる", Literal: "WEATHER.02", Gloss: "snow keeps piling up", Formal: 0.6, Lang: "ja"},
 	{ID: "IDIOM.PUT_OUT_HAND", SenseID: "TRANSFER.15", Surface: "手を出す", Literal: "TRANSFER.10", Gloss: "lend a hand, or interfere", Formal: 0.7, Lang: "ja"},
+	{ID: "IDIOM.SIGH", SenseID: "SLEEP.03", Surface: "ためいきをつく", Literal: "SLEEP.03", Gloss: "sigh, breathe out audibly from feeling", Formal: 0.7, Lang: "ja"},
+	{ID: "IDIOM.RAISE_HAND", SenseID: "MOVE.06", Surface: "手をあげる", Literal: "TRANSFER.01", Gloss: "raise one's hand", Formal: 0.7, Lang: "ja"},
 	{ID: "IDIOM.BE_CAREFUL_WITH", SenseID: "FEEL.11", Surface: "気を使う", Literal: "MENTAL.13", Gloss: "be considerate towards someone", Formal: 0.7, Lang: "ja"},
 	{ID: "IDIOM.SHARP_EYE", SenseID: "PERCEIVE.11", Surface: "目が利く", Literal: "PERCEIVE.01", Gloss: "have a discerning eye for value", Formal: 0.6, Lang: "ja"},
 	{ID: "IDIOM.ELECTRIC_TOOTHBRUSH", SenseID: "ARTIFACT.01", Surface: "電動牙刷", Literal: "ARTIFACT.02", Gloss: "an electric toothbrush, a non-compositional compound", Formal: 0.8, Lang: "ja"},
