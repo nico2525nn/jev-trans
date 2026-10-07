@@ -882,8 +882,25 @@ func (a *analyzer) tense(c *syntax.Clause, m *forest.Morph) (string, string) {
 		// Japanese only: English "read/read" is genuinely ambiguous (the
 		// tense_readings feature records it), and defaulting it to present
 		// would silently drop the open reading the golden tests pin.
+		//
+		// A bare copula (だ with no た/です) is the same non-past: さうだ
+		// asserts present identity, and leaving it UNKNOWN taints every
+		// copula sentence — the single most common literary shape — with a
+		// tense diff no target can avoid, since English must commit.
 		if m.POS == forest.POSVerb && a.src == lang.JA {
 			return jlir.TensePresent, "bare plain verb defaults to non-past present"
+		}
+		if m.POS == forest.POSAux && m.Feat("copula") != "" && a.src == lang.JA {
+			return jlir.TensePresent, "bare copula defaults to non-past present"
+		}
+		// A tenseless non-verb matrix (ほんと as a bare NOUN clause head, an
+		// adjective matrix) is a present-tense assertion like the copula:
+		// "really?" asks about now, not about an undetermined time. Without
+		// this every greeting carries a tense diff no English target can
+		// avoid. Verbs are handled above; this is only the nominal/adjectival
+		// predication path.
+		if a.src == lang.JA && m.POS != forest.POSVerb && normTense(m.Feat("tense")) == jlir.TenseUnknown {
+			return jlir.TensePresent, "tenseless matrix defaults to non-past present"
 		}
 	}
 	return jlir.TenseUnknown, ""
