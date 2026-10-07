@@ -43,6 +43,8 @@ var jaNouns = map[string]string{
 	"川": "river", "海": "sea", "橋": "bridge",
 	// objects
 	"本": "book", "手紙": "letter", "紙": "paper", "新聞": "newspaper",
+	"面白い": "interesting", "美味しい": "tasty",
+	"難しい": "difficult", "暑い": "hot", "新しい": "new",
 	"良い": "good", "悪い": "poor",
 	"辞書": "dictionary", "ノート": "notebook", "ペン": "pen", "車": "car",
 	"電車": "train", "自転車": "bicycle", "飛行機": "airplane", "船": "ship",
@@ -61,7 +63,7 @@ var jaNouns = map[string]string{
 	"朝": "morning", "夜": "night", "今日": "today", "明日": "tomorrow",
 	"昨日": "yesterday", "今": "now", "昔": "the past", "将来": "the future",
 	// abstract and work
-	"名前": "name", "言葉": "word", "仕事": "work", "会議": "meeting",
+	"名前": "name", "言葉": "word", "仕事": "job", "会議": "meeting",
 	"計画": "plan", "問題": "problem", "答え": "answer", "理由": "reason",
 	"情報": "information", "気持ち": "feeling", "希望": "hope", "夢": "dream",
 	"料金": "fee", "結果": "result", "目的": "purpose", "意味": "meaning",
@@ -77,6 +79,21 @@ var jaNouns = map[string]string{
 	// events
 	"旅": "trip", "旅行": "travel", "ニュース": "news", "式典": "ceremony",
 	"音楽会": "concert", "体育": "physical education",
+}
+
+// jaComplements maps copula-complement surfaces onto their English adjective.
+// Separate from jaNouns because these are predicate complements, not referent
+// nouns: they never participate in the EN→JA inversion (no collisions), and
+// several are formulaic or colloquial forms the segmenter does not return as
+// nouns (だめ, ほんと), so the analyzer-coverage rule does not apply to them.
+// lexicalizeAdjective is the only reader.
+var jaComplements = map[string]string{
+	"いい": "good", "良い": "good",
+	"だめ": "bad", "ダメ": "bad", "駄目": "bad",
+	"大丈夫": "fine",
+	"ほんと": "right", "本当": "right", "そう": "right", "さう": "right",
+	"面白い": "interesting", "美味しい": "tasty", "おいしい": "tasty",
+	"難しい": "difficult", "暑い": "hot", "新しい": "new",
 }
 
 // enNounOverrides names which Japanese word a shared English lexeme should

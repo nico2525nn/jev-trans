@@ -362,6 +362,20 @@ func (l *Library) score(c *Construction, ctx Context) Scored {
 	s := Scored{C: c}
 	for _, k := range sortedKeys(c.Requires) {
 		got, ok := ctxFeature(ctx, k)
+		// A "*" requirement means "the key is present with any value": bare
+		// evaluatives share one SUBJ V TAIL shape but carry different
+		// complements (いい, だめ, 面白い…), and enumerating every surface
+		// as its own requirement would leave each new adjective unrealizable
+		// until its row is written.
+		if c.Requires[k] == "*" {
+			if !ok {
+				s.Rejected = true
+				s.Rule = HardConstRequires
+				s.Reason = "construction requires " + k + " to be present but the discourse does not provide it"
+				return s
+			}
+			continue
+		}
 		if !ok || !strings.EqualFold(got, c.Requires[k]) {
 			s.Rejected = true
 			s.Rule = HardConstRequires

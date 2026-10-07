@@ -410,6 +410,15 @@ func jaIsFinitePredicateAt(ms []*forest.Morph, i int, m *forest.Morph) bool {
 		if ms != nil && i >= 0 && i+1 < len(ms) && ms[i+1] != nil && ms[i+1].Surface == "の" {
 			return false
 		}
+		// A pre-nominal adjective (この本, 面白い本) is a modifier, never a
+		// matrix: この in この本は… was promoted to a COPULA.01 event of its
+		// own ("adjective complement: この"), doubling every topic-comment
+		// sentence into two events that no single-event English can verify
+		// against. The matrix adjective path is for sentence-final bare
+		// predications only (いいよ).
+		if ms != nil && i >= 0 && i+1 < len(ms) && ms[i+1] != nil && ms[i+1].POS == forest.POSNoun {
+			return false
+		}
 		return true
 	}
 	return false

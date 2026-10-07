@@ -25,12 +25,13 @@ import (
 
 // Lexicalizer resolves target-language surfaces.
 type Lexicalizer struct {
-	nouns  map[string]string               // ja noun -> en noun
-	names  map[string]string               // ja proper name -> en transliteration
-	terms  map[lang.Lang]map[string]string // source lang -> surface -> surface
-	roman  map[rune]string                 // katakana -> romaji fragment
-	enNoun map[string]string               // en noun -> ja noun (derived)
-	enName map[string]string               // en name -> ja name (derived)
+	nouns       map[string]string               // ja noun -> en noun
+	complements map[string]string               // copula-complement surface -> en adjective
+	names       map[string]string               // ja proper name -> en transliteration
+	terms       map[lang.Lang]map[string]string // source lang -> surface -> surface
+	roman       map[rune]string                 // katakana -> romaji fragment
+	enNoun      map[string]string               // en noun -> ja noun (derived)
+	enName      map[string]string               // en name -> ja name (derived)
 
 	jPronoun map[string]string // ja pronoun -> en pronoun
 	ePronoun map[string]string // en pronoun (lower case) -> ja pronoun
@@ -46,12 +47,13 @@ type Lexicalizer struct {
 // Default returns the built-in lexicalizer.
 func Default() *Lexicalizer {
 	l := &Lexicalizer{
-		nouns:    jaNouns,
-		names:    jaNames,
-		terms:    identityTerms,
-		roman:    katakanaRomaji,
-		jPronoun: jaPronouns,
-		ePronoun: enPronouns,
+		nouns:       jaNouns,
+		complements: jaComplements,
+		names:       jaNames,
+		terms:       identityTerms,
+		roman:       katakanaRomaji,
+		jPronoun:    jaPronouns,
+		ePronoun:    enPronouns,
 	}
 	// EN -> JA is the reverse of the same table, inverted here rather than
 	// hand-maintained a second time. The inversion is NOT lossless: six English
@@ -221,6 +223,18 @@ func titleWord(s string) string {
 
 // Has reports whether the lexicalizer knows this surface at all, which lets the
 // UI distinguish "no translation known" from "not attempted".
+// Complement returns the English adjective for a copula-complement surface.
+// It reads the dedicated complement table, not the noun table: だめ and ほんと
+// are not nouns and must never enter the EN→JA inversion or the
+// analyzer-coverage rule.
+func (l *Lexicalizer) Complement(surface string) (string, bool) {
+	if l == nil {
+		return "", false
+	}
+	v, ok := l.complements[strings.TrimSpace(surface)]
+	return v, ok
+}
+
 func (l *Lexicalizer) Has(surface string) bool {
 	if _, ok := l.nouns[surface]; ok {
 		return true

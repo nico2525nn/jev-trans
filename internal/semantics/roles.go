@@ -261,6 +261,24 @@ func resolveSlot(s *ontology.Sense, marker string, candidates []string, slot str
 	// decides which subject-like role it fills. Leaving "topic" out sent the
 	// argument down the ambiguous-marker path, where no evidence exists, and
 	// the agent was silently left unbound.
+	//
+	// The topic of a copula clause is its theme: この本は…面白い predicates
+	// a property OF the book, and the subjectRoles order (experiencer before
+	// theme) would otherwise bind 本 as experiencer and leave the theme for
+	// a zero anaphor — rendering "That book is someone".
+	if slot == "topic" && strings.HasPrefix(s.ID, "COPULA") {
+		for _, cand := range accepted {
+			if cand == jlir.RoleTheme {
+				return roleResolution{
+					Role:  jlir.RoleTheme,
+					Conf:  0.85,
+					Bound: true,
+					Note:  "role theme chosen for the topic: a copula predicates a property of its topic",
+				}
+			}
+		}
+	}
+	//
 	if slot == "subject" || slot == "object" || slot == "topic" {
 		want := subjectRoles
 		if slot == "object" {

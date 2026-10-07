@@ -531,32 +531,21 @@ func builtinConstructions() []*Construction {
 		enC("C.CMP.EN.03", "COMPARE", "SUBJ V OBJ", "be like", 0.66).
 			senses("COMPARE.07", "COMPARE.08").
 			note("similarity without an explicit standard"),
-		// ほんと on its own is "really?" — a bare affirmation check, not a
-		// comparison. SUBJ V TAIL keeps it to one event ("someone is
-		// right") instead of forcing a stimulus nobody uttered.
-		enC("C.CMP.EN.07", "COMPARE", "SUBJ V TAIL", "be", 0.80).
-			senses("COMPARE.08").tail("right").req("adj:complement", "ほんと").note("bare affirmation: ほんと on its own"),
-		enC("C.CMP.EN.08", "COMPARE", "SUBJ V TAIL", "be", 0.80).
-			senses("COPULA.01").tail("right").req("adj:complement", "そう").note("bare affirmation: さうだ on its own"),
 		jaC("C.CMP.JA.01", "COMPARE", "SUBJ OBJ を STIMULUS と V", "比べる", 0.90).
 			senses("COMPARE.01", "COMPARE.02", "COMPARE.03"),
 		jaC("C.CMP.JA.02", "COMPARE", "SUBJ OBJ に V", "似ている", 0.84).
 			senses("COMPARE.07").note("〜に似ている"),
 		jaC("C.CMP.JA.03", "COMPARE", "SUBJ OBJ と V", "同じ", 0.76).
 			senses("COMPARE.05", "COMPARE.08").note("〜と同じ"),
-		// A bare evaluative adjective is a complete utterance, not a
-		// comparison against a standard: いいよ asserts goodness, it does
-		// not compare two things. It realizes through the copula ("is
-		// good"), because "be good" is not an English lexeme the re-parse
-		// can resolve — the construction lexeme must be a verb the EN
-		// lexicon knows, or the candidate dies in the verifier on a
-		// predicate the round trip cannot reproduce.
-		enC("C.CMP.EN.04", "COMPARE", "SUBJ V TAIL", "be", 0.88).
-			senses("COPULA.01").tail("good").req("adj:complement", "いい").note("bare evaluative: いい on its own realizes as copula + good"),
-		enC("C.CMP.EN.05", "COMPARE", "SUBJ V TAIL", "be", 0.88).
-			senses("COPULA.01").tail("bad").req("adj:complement", "だめ").note("bare evaluative: だめ on its own realizes as copula + bad"),
-		enC("C.CMP.EN.06", "COMPARE", "SUBJ V TAIL", "be", 0.88).
-			senses("COPULA.01").tail("fine").req("adj:complement", "大丈夫").note("bare evaluative: 大丈夫 on its own realizes as copula + fine"),
+		// A copula complement rides TAIL, not the object NP: "That book is
+		// interesting" keeps SUBJ=theme and TAIL=adjective, so the predicate
+		// is never misread as a second referent. Presence-gated on
+		// adj:complement (any value): one row serves every adjective, and a
+		// new one (面白い) needs a lexicon entry, not a construction row.
+		// The tail text is dynamic — EventPlan.Complement, lexicalized at
+		// projection — so this row carries no fixed tail.
+		enC("C.COPULA.EN.CMPL", "COPULA", "SUBJ V TAIL", "be", 0.88).
+			senses("COPULA.01", "COMPARE.08").req("adj:complement", "*").note("copula with lexicalized complement tail"),
 	)
 
 	// --- COPULA -----------------------------------------------------------

@@ -850,7 +850,7 @@ func timeSenses() []*Sense {
 			[]Arg{req(jlir.RoleTheme), req(jlir.RoleTime), opt(jlir.RoleManner)},
 			fDeictic, fDurative, fPastOnly),
 		sn("TIME.04", "begin", "start at a point in time",
-			[]Arg{req(jlir.RoleTheme), dfl(jlir.RoleTime, jlir.RoleSource), opt(jlir.RoleCause)},
+			[]Arg{req(jlir.RoleTheme), dfl(jlir.RoleAgent, jlir.RoleExperiencer), dfl(jlir.RoleTime, jlir.RoleSource), opt(jlir.RoleCause)},
 			fChangeState, fTelic, fDeictic),
 		sn("TIME.05", "end", "stop at a point in time",
 			[]Arg{req(jlir.RoleTheme), dfl(jlir.RoleTime, jlir.RoleSource), opt(jlir.RoleCause)},

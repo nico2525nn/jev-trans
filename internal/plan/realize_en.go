@@ -14,10 +14,12 @@ package plan
 
 import (
 	"strings"
+	"sync"
 
 	"github.com/nico2525nn/jev-trans/internal/forest"
 	"github.com/nico2525nn/jev-trans/internal/jlir"
 	"github.com/nico2525nn/jev-trans/internal/lang"
+	"github.com/nico2525nn/jev-trans/internal/lexgen"
 )
 
 // enFamilyLemma maps a construction family onto its English lemma for the
@@ -403,10 +405,19 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 			done := false
 			if rt.p != nil {
 				if lexFn := rt.p.Lexicalizer(); lexFn != nil {
-					for _, asProper := range []bool{false, true} {
-						if lex, ok := lexFn(a, lang.JA, lang.EN, "", asProper); ok && lex != "" {
-							adjs = append(adjs, lex)
-							done = true
+					// The complement carries the inflected surface (面白かっ
+					// for 面白い): try it raw, then stemmed to the lemma the
+					// table is keyed by. Without stemming every past-tense
+					// adjective misses and the copula OBJ renders bare.
+					for _, surf := range adjectiveStems(a) {
+						for _, asProper := range []bool{false, true} {
+							if lex, ok := lexFn(surf, lang.JA, lang.EN, "", asProper); ok && lex != "" {
+								adjs = append(adjs, lex)
+								done = true
+								break
+							}
+						}
+						if done {
 							break
 						}
 					}
@@ -497,7 +508,15 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 			if proper && det != "" {
 				continue
 			}
-			body := strings.TrimSpace(strings.Join(append([]string{det}, append(append([]string{}, adjs...), noun)...), " "))
+			// Complement adjectives render only outside the subject slot:
+			// "That interesting book is interesting", not "That interesting
+			// book is that interesting book". Same guard as the pronoun
+			// path above; the copula subject is the bare theme.
+			useAdjs := adjs
+			if slot == "SUBJ" {
+				useAdjs = nil
+			}
+			body := strings.TrimSpace(strings.Join(append([]string{det}, append(append([]string{}, useAdjs...), noun)...), " "))
 			if body == "" {
 				continue
 			}
@@ -677,8 +696,17 @@ func (rt *realizer) patternEN(ep *EventPlan, c *Construction, first bool, depth 
 				add(piece{label: "JOIN", alts: []forest.Alt{{Lex: c.Join, Probability: 0.95, Hard: true}}})
 			}
 		case "TAIL":
-			if c.Tail != "" {
-				add(piece{label: "TAIL", alts: []forest.Alt{{Lex: c.Tail, Probability: 0.9, Hard: true}}})
+			tail := c.Tail
+			// A generic complement construction (SUBJ V TAIL with
+			// adj:complement=*) carries no fixed tail text: the tail is the
+			// event's own complement, lexicalized at projection time. This
+			// is what lets a new adjective (面白い) realize without writing
+			// a per-surface construction row for it.
+			if tail == "" {
+				tail = ep.Complement
+			}
+			if tail != "" {
+				add(piece{label: "TAIL", alts: []forest.Alt{{Lex: tail, Probability: 0.9, Hard: true}}})
 			}
 		case "quote":
 			// An English clause never precedes its verb.
@@ -1105,6 +1133,64 @@ var enNounPlural = map[string]string{
 //
 // The lexical table is consulted first; everything else follows the regular
 // rules.
+// adjectiveStems returns the raw surface plus the lemma candidates an
+// inflected い-adjective reduces to: 面白かっ → 面白い, 高かっ → 高い.
+// The complement carries whatever the morph layer segmented, which for a past
+// copula sentence is the inflected stem the table never keys by.
+func adjectiveStems(a string) []string {
+	out := []string{a}
+	s := strings.TrimSpace(a)
+	if strings.HasSuffix(s, "かっ") && len([]rune(s)) > 2 {
+		r := []rune(s)
+		out = append(out, string(r[:len(r)-2])+"い")
+	}
+	if strings.HasSuffix(s, "く") && len([]rune(s)) > 1 {
+		r := []rune(s)
+		out = append(out, string(r[:len(r)-1])+"い")
+	}
+	// いい is the irregular kana form of 良い: the table keys the lemma, so
+	// the stemmer bridges them. Without this every bare いい misses the table
+	// (no collision: 良い is the single key).
+	if s == "いい" {
+		out = append(out, "良い")
+	}
+	return out
+}
+
+// complementLex is the cached table for copula complements, built once: the
+// complement map is static data, and rebuilding the inversion per adjective
+// would pay the full Default cost on every copula sentence.
+var (
+	complementLex     *lexgen.Lexicalizer
+	complementLexOnce sync.Once
+)
+
+// lexicalizeAdjective resolves a Japanese complement adjective to its English
+// surface: the dedicated complement table first (だめ and ほんと are not
+// nouns and live nowhere else), then the raw inflected form and lemma stems
+// through the caller's resolver (面白かっ → 面白い). Returns "" when nothing
+// grounds it; the caller then leaves the TAIL empty rather than carrying
+// Japanese script into an English sentence.
+func lexicalizeAdjective(r Request, adj string) string {
+	complementLexOnce.Do(func() { complementLex = lexgen.Default() })
+	for _, surf := range adjectiveStems(adj) {
+		if lex, ok := complementLex.Complement(surf); ok && lex != "" {
+			return lex
+		}
+	}
+	if r.Lexicalize == nil {
+		return ""
+	}
+	for _, surf := range adjectiveStems(adj) {
+		for _, asProper := range []bool{false, true} {
+			if lex, ok := r.Lexicalize(surf, lang.JA, lang.EN, "", asProper); ok && lex != "" {
+				return lex
+			}
+		}
+	}
+	return ""
+}
+
 func Pluralize(noun, number string) string {
 	if noun == "" {
 		return ""

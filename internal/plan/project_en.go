@@ -113,54 +113,19 @@ func projectENEvent(r Request, p *Projection, gp genderPolicy, ev *jlir.Event, d
 	// to modify, and the copula construction supplies the OBJ slot for it).
 	// Without this the slot stays empty and the sentence comes out as
 	// "someone is".
+	// A copula complement rides the TAIL slot, not the object NP: この本は面白い
+	// is "That book is interesting", with SUBJ=theme and TAIL=adjective. Putting
+	// the adjective on the object NP renders a second theme ("that interesting
+	// book"); putting it on a shared zero-theme NP hits both slots ("someone
+	// good is someone good"). The event-level Complement field carries the
+	// lexicalized adjective to the SUBJ V TAIL construction, keeping both NPs
+	// bare referents.
 	for _, f := range ev.Features {
 		if f.Key != "adj:complement" {
 			continue
 		}
 		if adj := strings.TrimSpace(jlir.ValueString(f.Value)); adj != "" {
-			// The complement belongs to the object only — but only when the
-			// object is a DIFFERENT entity from the subject. A zero-theme
-			// copula (いいよ: both slots are the same e1) shares one NPPlan
-			// pointer between Subject and Object, so appending here hits
-			// both slots and renders "someone good is someone good". A
-			// distinct object ("この道は古い": theme e2 vs topic) takes it
-			// normally; a shared one gets a dedicated complement NP so the
-			// subject stays bare and the object carries the property.
-			if obj := ep.Object; obj != nil && obj != ep.Subject {
-				obj.Adjectives = append(obj.Adjectives, adj)
-			} else if obj != nil {
-				// resolveSubject walks Args by role and falls back across
-				// roles before touching ep.Subject, so rebinding only the
-				// object-side entries is not enough: any subject-role
-				// entry still holding the shared pointer resolves to the
-				// complement. Every subject-role entry is repointed at a
-				// bare copy, the object entries at the complement copy.
-				comp := *obj
-				comp.Adjectives = append(append([]string{}, obj.Adjectives...), adj)
-				bare := *obj
-				bare.Adjectives = append([]string{}, obj.Adjectives...)
-				ep.Object = &comp
-				// ep.Subject was assigned in the roles loop above from the
-				// same shared pointer whenever the subject role exists; the
-				// pointer comparison alone misses nothing because both
-				// fields were set from one np. Unconditionally restoring
-				// the bare subject keeps the fix independent of loop order.
-				if ep.Subject != nil {
-					b2 := *obj
-					b2.Adjectives = append([]string{}, obj.Adjectives...)
-					ep.Subject = &b2
-				}
-				for k, v := range ep.Args {
-					if v != obj {
-						continue
-					}
-					if isSubjectRole(k) {
-						ep.Args[k] = &bare
-					} else {
-						ep.Args[k] = &comp
-					}
-				}
-			}
+			ep.Complement = lexicalizeAdjective(r, adj)
 		}
 	}
 	if ep.Subject == nil {

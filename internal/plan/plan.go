@@ -246,6 +246,11 @@ type EventPlan struct {
 	// Aux is the auxiliary the target needs ("be", "have", "will", "must"),
 	// "" for a bare lexical verb.
 	Aux string `json:"aux,omitempty"`
+	// Complement is the lexicalized copula complement ("good", "interesting"):
+	// a SUBJ V TAIL construction with adj:complement=* renders it as the tail.
+	// Set at projection from the event's adj:complement feature so realization
+	// needs no per-surface construction row.
+	Complement string `json:"complement,omitempty"`
 	// SubjectRequired marks an event whose subject the target must realize
 	// overtly (English) and may omit (Japanese after discourse priming).
 	SubjectRequired bool `json:"subjectRequired,omitempty"`
@@ -293,6 +298,11 @@ type NPPlan struct {
 	Determiner string   `json:"determiner,omitempty"`
 	Noun       string   `json:"noun,omitempty"`
 	Adjectives []string `json:"adjectives,omitempty"`
+	// Complement marks the NP as a copula complement rather than a referent:
+	// "That book is interesting" renders the OBJ slot as the bare adjective,
+	// not as a second rendering of the theme ("that interesting book").
+	// Set by the adj:complement projection path; read by the realizer.
+	Complement bool `json:"complement,omitempty"`
 	// Pronoun is he/she/they/it — only set when the source licenses it.
 	Pronoun     string   `json:"pronoun,omitempty"`
 	Number      string   `json:"number,omitempty"`
