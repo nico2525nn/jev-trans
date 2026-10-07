@@ -498,15 +498,24 @@ type Stats struct {
 	MaxDepth  int `json:"maxDepth"`
 }
 
-// Stats computes the summary.
+// Stats computes the summary. The walk is guarded against cycles: a
+// malformed forest whose children loop back to an ancestor would otherwise
+// recurse forever, which is exactly what hung the pipeline on a long
+// literary sentence (the depth counter in the trace grew without bound
+// while Stats never returned).
 func (f *Forest) Stats() Stats {
 	var s Stats
 	if f == nil {
 		return s
 	}
 	s.Nodes = len(f.Nodes)
+	seen := map[string]bool{}
 	var depth func(id string, d int)
 	depth = func(id string, d int) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
 		n := f.Node(id)
 		if n == nil {
 			return

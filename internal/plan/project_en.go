@@ -107,6 +107,62 @@ func projectENEvent(r Request, p *Projection, gp genderPolicy, ev *jlir.Event, d
 			ep.NumberUndetermined = true
 		}
 	}
+	// A matrix adjective predicates a property of the theme: いいよ says its
+	// theme is good. The complement rides on the object NP's adjective list,
+	// which the realizer already renders before the noun ("good" needs a noun
+	// to modify, and the copula construction supplies the OBJ slot for it).
+	// Without this the slot stays empty and the sentence comes out as
+	// "someone is".
+	for _, f := range ev.Features {
+		if f.Key != "adj:complement" {
+			continue
+		}
+		if adj := strings.TrimSpace(jlir.ValueString(f.Value)); adj != "" {
+			// The complement belongs to the object only — but only when the
+			// object is a DIFFERENT entity from the subject. A zero-theme
+			// copula (いいよ: both slots are the same e1) shares one NPPlan
+			// pointer between Subject and Object, so appending here hits
+			// both slots and renders "someone good is someone good". A
+			// distinct object ("この道は古い": theme e2 vs topic) takes it
+			// normally; a shared one gets a dedicated complement NP so the
+			// subject stays bare and the object carries the property.
+			if obj := ep.Object; obj != nil && obj != ep.Subject {
+				obj.Adjectives = append(obj.Adjectives, adj)
+			} else if obj != nil {
+				// resolveSubject walks Args by role and falls back across
+				// roles before touching ep.Subject, so rebinding only the
+				// object-side entries is not enough: any subject-role
+				// entry still holding the shared pointer resolves to the
+				// complement. Every subject-role entry is repointed at a
+				// bare copy, the object entries at the complement copy.
+				comp := *obj
+				comp.Adjectives = append(append([]string{}, obj.Adjectives...), adj)
+				bare := *obj
+				bare.Adjectives = append([]string{}, obj.Adjectives...)
+				ep.Object = &comp
+				// ep.Subject was assigned in the roles loop above from the
+				// same shared pointer whenever the subject role exists; the
+				// pointer comparison alone misses nothing because both
+				// fields were set from one np. Unconditionally restoring
+				// the bare subject keeps the fix independent of loop order.
+				if ep.Subject != nil {
+					b2 := *obj
+					b2.Adjectives = append([]string{}, obj.Adjectives...)
+					ep.Subject = &b2
+				}
+				for k, v := range ep.Args {
+					if v != obj {
+						continue
+					}
+					if isSubjectRole(k) {
+						ep.Args[k] = &bare
+					} else {
+						ep.Args[k] = &comp
+					}
+				}
+			}
+		}
+	}
 	if ep.Subject == nil {
 		// English wants a subject; a sentence without one is only grammatical
 		// in the imperative or in a passive, both of which are rare readings.
@@ -584,12 +640,15 @@ func zeroAnaphorPronoun(e *jlir.Entity) string {
 	if e == nil || !e.Zero || e.Referent == nil {
 		return ""
 	}
-	if len(e.Referent.Options) < 2 {
-		return ""
-	}
 	if e.Referent.Resolved {
 		return ""
 	}
+	// The distribution must still be open: UNKNOWN among the options means
+	// the source left the referent undecided. A single-option {UNKNOWN}
+	// distribution is the most open of all — one overt mention or none, no
+	// discourse to resolve against — and the old len<2 guard refused it,
+	// which dropped the subject of every bare-verb sentence ("帰った。"
+	// realized as the subjectless "returned." and died in the gate).
 	open := false
 	for _, o := range e.Referent.Options {
 		if o == "UNKNOWN" {

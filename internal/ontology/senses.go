@@ -191,6 +191,12 @@ func communicateSenses() []*Sense {
 		sn("COMMUNICATE.14", "apologize", "express regret for a wrong",
 			[]Arg{req(jlir.RoleAgent), dfl(jlir.RoleRecipient, jlir.RoleBeneficiary), opt(jlir.RoleTheme), opt(jlir.RoleCause)},
 			fSpeech, fIntent, fAnimate, fAffect),
+		sn("COMMUNICATE.15", "thank", "express gratitude for a benefit",
+			[]Arg{req(jlir.RoleAgent), dfl(jlir.RoleRecipient, jlir.RoleBeneficiary), opt(jlir.RoleTheme), opt(jlir.RoleCause)},
+			fSpeech, fIntent, fAnimate, fAffect, fSocial),
+		sn("COMMUNICATE.16", "greet", "acknowledge someone's presence with a formulaic expression",
+			[]Arg{req(jlir.RoleAgent), dfl(jlir.RoleRecipient, jlir.RoleBeneficiary), opt(jlir.RoleTheme)},
+			fSpeech, fIntent, fAnimate, fSocial),
 	}
 }
 

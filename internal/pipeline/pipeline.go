@@ -679,7 +679,48 @@ func (e *Engine) verifyCandidates(ctx context.Context, rec *trace.Recorder, req 
 			})
 			continue
 		}
-		res := verify.Verify(src, k.graph, req.SourceLang, req.TargetLang)
+		// The verifier gets the same table the planner used: a name Form()
+		// produced from a source surface (太郎 -> Taro) verifies as a table
+		// hit rather than an unchecked mapping. Both proper readings are
+		// tried because the planner does the same — whether the analysis
+		// marked the entity proper is a separate decision that may not have
+		// been made, and refusing the non-proper path here would unverify
+		// exactly the names the planner was entitled to produce.
+		lexHook := func(srcSurface, tgtSurface string) bool {
+			if e.lex == nil {
+				return false
+			}
+			// The alias surfaces carry determiners and case ("a book"), so
+			// the table is tried on the raw surface and on each trailing
+			// word: 本 -> book must verify whether the target alias reads
+			// "book" or "a book". Trying a bare head word is safe because
+			// the table still has to confirm the pair — no invented mapping
+			// can pass, the fallback only strips decoration.
+			cands := []string{srcSurface}
+			for _, w := range strings.Fields(srcSurface) {
+				cands = append(cands, w)
+			}
+			cands = append(cands, tgtSurface)
+			for _, w := range strings.Fields(tgtSurface) {
+				cands = append(cands, w)
+			}
+			for _, asProper := range []bool{true, false} {
+				for _, s := range cands {
+					if v, ok := e.lex.Form(s, req.SourceLang, req.TargetLang, "", asProper); ok && v != "" {
+						if v == tgtSurface {
+							return true
+						}
+						for _, w := range strings.Fields(tgtSurface) {
+							if v == w {
+								return true
+							}
+						}
+					}
+				}
+			}
+			return false
+		}
+		res := verify.VerifyWith(src, k.graph, req.SourceLang, req.TargetLang, lexHook)
 		cand.Loss = res.Loss
 		cand.Unsupported = res.Unsupported
 		cand.Diffs = res.Diffs

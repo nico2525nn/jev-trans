@@ -388,6 +388,38 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 		pre = prep + " "
 	}
 
+	// A complement adjective is realized through the lexicon, not carried
+	// raw: いい must become "good" or the candidate fails re-parse on a
+	// Japanese word in an English sentence. An unlexicalized adjective is
+	// dropped with a note rather than voiding the phrase — the copula still
+	// says something ("someone is good" degrades to "someone is"), because
+	// a missing modifier is a loss, not a missing argument.
+	adjs := make([]string, 0, len(np.Adjectives))
+	for _, a := range np.Adjectives {
+		if a == "" {
+			continue
+		}
+		if rt.l == lang.EN && !surfaceFits(a, lang.EN) {
+			done := false
+			if rt.p != nil {
+				if lexFn := rt.p.Lexicalizer(); lexFn != nil {
+					for _, asProper := range []bool{false, true} {
+						if lex, ok := lexFn(a, lang.JA, lang.EN, "", asProper); ok && lex != "" {
+							adjs = append(adjs, lex)
+							done = true
+							break
+						}
+					}
+				}
+			}
+			if !done {
+				rt.note("dropped unlexicalized complement adjective %q", a)
+			}
+			continue
+		}
+		adjs = append(adjs, a)
+	}
+
 	// --- pronoun reading -------------------------------------------------
 	pronouns := np.PronounOpts
 	if np.Pronoun != "" && !containsString(pronouns, np.Pronoun) {
@@ -399,6 +431,15 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 				continue
 			}
 			lex := pre + pron
+			// A complement adjective modifies the pronoun too — but only
+			// outside the subject slot. The subject of いいよ is the bare
+			// theme ("someone is good"); adorning it as well renders
+			// "someone good is someone good". The slot test is on the
+			// pattern position, not the role, because the shared-pointer
+			// copula plans both slots from one NP.
+			if len(adjs) > 0 && slot != "SUBJ" {
+				lex = pre + strings.TrimSpace(pron+" "+strings.Join(adjs, " "))
+			}
 			alts = append(alts, forest.Alt{
 				Lex: lex, Probability: pronProb(np, pron, i), Hard: true,
 				Rule: "<pronoun>", Note: "pronoun realization",
@@ -456,7 +497,7 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 			if proper && det != "" {
 				continue
 			}
-			body := strings.TrimSpace(strings.Join(append([]string{det}, append(append([]string{}, np.Adjectives...), noun)...), " "))
+			body := strings.TrimSpace(strings.Join(append([]string{det}, append(append([]string{}, adjs...), noun)...), " "))
 			if body == "" {
 				continue
 			}

@@ -93,6 +93,52 @@ var jaTableB = []entry{
 	{Base: "忠告する", Spec: "COMMUNICATE.13:0.90"},
 	{Base: "謝る", Spec: "COMMUNICATE.14:0.92"},
 	{Base: "詫びる", Spec: "COMMUNICATE.14:0.90"},
+	// Classical and literary motion/change verbs: the literary bench is
+	// prewar prose (宮沢賢治), whose verbs the modern table does not cover.
+	// Each maps to the existing sense its modern counterpart uses — no new
+	// ontology is needed, only the surface-to-sense link. Forms carry the
+	// classical inflections (きらめき, 光っ, 置きすて) the forward conjugation
+	// tables never produce.
+	{Base: "落ちる", Forms: []string{"落ち", "落っ", "おちる"}, Spec: "MOVE.05:0.60 CHANGE.06:0.30"},
+	{Base: "落つ", Forms: []string{"落っ", "落ち"}, Spec: "MOVE.05:0.60 CHANGE.06:0.30"},
+	{Base: "咲く", Forms: []string{"咲い", "咲き"}, Spec: "EXIST.04:0.70 CHANGE.09:0.20"},
+	{Base: "座る", Forms: []string{"座っ"}, Spec: "EXIST.05:0.60 MOVE.18:0.20"},
+	{Base: "光る", Forms: []string{"光っ", "ひかり"}, Spec: "PERCEIVE.07:0.50 EXIST.04:0.30"},
+	{Base: "輝く", Forms: []string{"かがやく", "きらめき", "きらめく"}, Spec: "PERCEIVE.07:0.55 EXIST.04:0.25"},
+	{Base: "開く", Forms: []string{"開い", "明き", "ひらめい"}, Spec: "CHANGE.08:0.60 MOVE.13:0.20"},
+	{Base: "立つ", Forms: []string{"立っ", "立て", "たっ", "たけっ"}, Spec: "MOVE.13:0.55 EXIST.02:0.25"},
+	{Base: "投げる", Forms: []string{"投げつけ"}, Spec: "TRANSFER.13:0.70 MOVE.07:0.15"},
+	{Base: "置く", Forms: []string{"置き", "置きすて"}, Spec: "EXIST.05:0.50 TRANSFER.10:0.20"},
+	{Base: "捨てる", Forms: []string{"置きすて", "すて"}, Spec: "TRANSFER.13:0.60 CHANGE.06:0.20"},
+	{Base: "殺す", Forms: []string{"殺さ"}, Spec: "CHANGE.07:0.80"},
+	{Base: "踏む", Forms: []string{"踏め", "踏み込ん"}, Spec: "MOVE.06:0.60 CHANGE.01:0.20"},
+	{Base: "踏み込む", Forms: []string{"踏み込ん"}, Spec: "MOVE.12:0.70 CHANGE.01:0.15"},
+	{Base: "撲る", Forms: []string{"撲りつけ"}, Spec: "CHANGE.07:0.60"},
+	{Base: "争う", Forms: []string{"争っ"}, Spec: "MEET.05:0.60 COMMUNICATE.06:0.20"},
+	{Base: "吠える", Forms: []string{"吠え"}, Spec: "COMMUNICATE.10:0.70"},
+	{Base: "啼く", Forms: []string{"啼い", "鳴い"}, Spec: "COMMUNICATE.10:0.50 EXIST.04:0.20"},
+	{Base: "鳴く", Forms: []string{"鳴い"}, Spec: "COMMUNICATE.10:0.50 EXIST.04:0.20"},
+	{Base: "垂れる", Forms: []string{"垂れ"}, Spec: "MOVE.05:0.55 EXIST.05:0.20"},
+	{Base: "浮かぶ", Forms: []string{"浮ん", "うかぶ", "うかび"}, Spec: "EXIST.04:0.55 MOVE.17:0.20"},
+	{Base: "流れる", Forms: []string{"ながれる"}, Spec: "MOVE.01:0.60 EXIST.05:0.20"},
+	{Base: "止まる", Forms: []string{"とまっ"}, Spec: "EXIST.05:0.65 MOVE.04:0.15"},
+	{Base: "集まる", Forms: []string{"集っ"}, Spec: "QUANTIFY.07:0.50 MOVE.18:0.25"},
+	{Base: "透る", Forms: []string{"透っ"}, Spec: "PERCEIVE.07:0.45 EXIST.04:0.25"},
+	{Base: "移る", Forms: []string{"うつり"}, Spec: "MOVE.01:0.52 CHANGE.06:0.26"},
+	{Base: "曲がる", Forms: []string{"曲る"}, Spec: "MOVE.06:0.60 CHANGE.06:0.20"},
+	{Base: "興す", Forms: []string{"興さ"}, Spec: "WORK.07:0.50 CHANGE.06:0.25"},
+	{Base: "覚ます", Forms: []string{"覚まし"}, Spec: "CHANGE.06:0.55 MENTAL.11:0.20"},
+	{Base: "腐る", Forms: []string{"腐っ"}, Spec: "CHANGE.06:0.70"},
+	{Base: "枯れる", Forms: []string{"すがれ"}, Spec: "CHANGE.06:0.65 EXIST.07:0.15"},
+	{Base: "振り返る", Forms: []string{"ふりかへる"}, Spec: "PERCEIVE.02:0.60 MOVE.06:0.20"},
+	{Base: "散らばる", Forms: []string{"ちらばっ"}, Spec: "MOVE.17:0.60 EXIST.02:0.20"},
+	{Base: "揺らぐ", Forms: []string{"ゆらい"}, Spec: "MOVE.17:0.50 EXIST.04:0.20"},
+	{Base: "掛かる", Forms: []string{"かかる"}, Spec: "EXIST.02:0.45 TIME.03:0.25"},
+	{Base: "閉める", Forms: []string{"閉め"}, Spec: "CHANGE.01:0.85"},
+	{Base: "上げる", Forms: []string{"上げ"}, Spec: "MOVE.07:0.60 TRANSFER.10:0.20"},
+	{Base: "当たる", Forms: []string{"ぶっつかっ"}, Spec: "MEET.04:0.50 CHANGE.07:0.20"},
+	{Base: "よろける", Forms: []string{"よろけ"}, Spec: "MOVE.17:0.65"},
+	{Base: "出る", Forms: []string{"出"}, Spec: "MOVE.13:0.62 MOVE.05:0.22"},
 	// WORK.04 is READ, which is what a verb with a を-object means far more
 	// often than "see". PERCEIVE.01 led the table before and won by weight, so
 	// 「本を読んだ」 came out as "saw a book" even though the construction for
@@ -347,6 +393,28 @@ var jaTableE = []entry{
 	{Base: "休む", Spec: "SLEEP.03:0.86 EXIST.05:0.08"},
 	// 疲れる is e-row: the te-form drops the る (疲れて, 疲れた).
 	{Base: "疲れる", Forms: []string{"疲れて", "疲れた", "疲れてる", "疲れます", "疲れました", "疲れない", "疲しなかった"}, Spec: "SLEEP.04:0.90"},
+	// Formulaic conversation expressions: each is a complete social act with
+	// no compositional predicate. Without these every greeting and apology
+	// resolves to UNKNOWN.VERB and the whole conversation bench dies at the
+	// predicate stage. The senses are the speech-act families that already
+	// exist: thanks is a telling (COMMUNICATE.02), sorry is an apology
+	// (COMMUNICATE.14), okay/fine is an evaluative state (FEEL.07/FEEL.05).
+	{Base: "ありがとう", Spec: "COMMUNICATE.15:0.90 FEEL.05:0.06"},
+	{Base: "有難う", Spec: "COMMUNICATE.15:0.90 FEEL.05:0.06"},
+	{Base: "どうも", Spec: "COMMUNICATE.15:0.70 COMMUNICATE.16:0.12 FEEL.05:0.10"},
+	{Base: "ごめん", Forms: []string{"ごめんなさい", "御免"}, Spec: "COMMUNICATE.14:0.90 FEEL.06:0.06"},
+	{Base: "すみません", Spec: "COMMUNICATE.14:0.72 MEET.03:0.14 FEEL.06:0.08"},
+	{Base: "すまん", Spec: "COMMUNICATE.14:0.86 FEEL.06:0.08"},
+	{Base: "大丈夫", Spec: "EXIST.05:0.52 FEEL.07:0.30 COMPARE.03:0.10"},
+	{Base: "だめ", Forms: []string{"ダメ", "駄目"}, Spec: "MODAL.07:0.62 COMPARE.04:0.24"},
+	{Base: "ほんと", Forms: []string{"本当", "ほんとう", "本当だ"}, Spec: "MODAL.03:0.52 COMPARE.08:0.30"},
+	{Base: "そう", Forms: []string{"さう", "そうだ", "さうだ"}, Spec: "COMMUNICATE.01:0.52 COMPARE.08:0.30"},
+	{Base: "ほんと", Forms: []string{"本当", "ほんとう", "本当だ", "ほんとだ"}, Spec: "COMPARE.08:0.60 MODAL.03:0.30"},
+	{Base: "行こう", Spec: "MOVE.01:0.72 MODAL.01:0.16"},
+	{Base: "食べよう", Spec: "CONSUME.01:0.72 MODAL.01:0.16"},
+	{Base: "待って", Forms: []string{"待つ", "待った", "待ち", "待て"}, Spec: "TIME.03:0.62 EXIST.05:0.20"},
+	{Base: "知らない", Forms: []string{"知らん", "知りません"}, Spec: "MENTAL.02:0.80"},
+	{Base: "分かった", Forms: []string{"わかった", "解った", "判った"}, Spec: "MENTAL.11:0.86 CHANGE.06:0.08"},
 }
 
 // jaTables is the assembled Japanese table. Only surfaces that reach a

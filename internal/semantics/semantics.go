@@ -324,6 +324,19 @@ func (a *analyzer) clause(c *syntax.Clause, forced map[string]string) *jlir.Even
 
 	a.morphology(c, ev)
 	a.arguments(c, sense, ev)
+	// A matrix adjective predicates a property of the theme: いいよ says its
+	// (zero) theme is good. The predicate path filed it on the clause notes
+	// because the event did not exist yet; it becomes an event feature here,
+	// which the EN projector reads as the complement adjective. Without it
+	// the copula OBJ slot stays empty and the candidate comes out as
+	// "someone is".
+	for _, n := range c.Notes {
+		if rest, ok := strings.CutPrefix(n, "adjective complement: "); ok {
+			if adj := strings.TrimSpace(rest); adj != "" {
+				ev.Features = append(ev.Features, jlir.Feature{Key: "adj:complement", Value: adj, Confidence: 0.9})
+			}
+		}
+	}
 	a.scopeFor(c, ev)
 	a.pragmatics(c, ev)
 
@@ -354,6 +367,31 @@ func (a *analyzer) clause(c *syntax.Clause, forced map[string]string) *jlir.Even
 func (a *analyzer) linkComplement(ev, sub *jlir.Event, c *syntax.Clause) {
 	prov := []jlir.Provenance{jlir.PredSpan(jlir.OriginSyntactic, c.Span, a.b.Source, 0.85,
 		"clausal complement %s of %s", sub.ID, ev.ID)}
+	// A copula complement is a property, not a proposition: "someone is good"
+	// has one event, not two. The sub-clause carries the adjective the matrix
+	// lacks, so its surface is folded into the matrix as adj:complement and
+	// the sub-event is dropped from the graph. Without this every copula +
+	// adjective sentence verifies as two events against one and dies on a
+	// predicate the round trip reproduces faithfully but counts twice.
+	if sub != nil && c != nil && c.Complement != nil && c.Complement.Matrix != "" {
+		if m := a.b.Morph(c.Complement.Matrix); m != nil && m.POS == forest.POSAdj {
+			if adj := strings.TrimSpace(m.Text(a.b.Source)); adj != "" {
+				ev.Features = append(ev.Features, jlir.Feature{Key: "adj:complement", Value: adj, Confidence: 0.9, Prov: prov})
+				// The sub-event was already added by clause(); unadding it
+				// keeps the graph at one event. There is no Remove API
+				// because nothing else has ever needed to retract an event;
+				// filtering the slice in place is the whole operation.
+				kept := a.jb.G.Events[:0]
+				for _, e := range a.jb.G.Events {
+					if e != nil && e.ID != sub.ID {
+						kept = append(kept, e)
+					}
+				}
+				a.jb.G.Events = kept
+				return
+			}
+		}
+	}
 	ev.SetFeature(jlir.Feature{Key: "complement", Value: string(sub.ID), Confidence: 0.85, Prov: prov})
 	sub.SetFeature(jlir.Feature{Key: "complement_of", Value: string(ev.ID), Confidence: 0.85, Prov: prov})
 	switch c.Conjoin {
@@ -391,9 +429,6 @@ func (a *analyzer) predicate(c *syntax.Clause, forced map[string]string) (string
 			}
 		}
 	}
-	if id, sense := a.lookup(c); id != "" {
-		return id, sense
-	}
 	// An い-adjective can be the clause predicate on its own: 「この道は古い。」
 	// has no verb at all, and Japanese uses that construction constantly. The
 	// JLIR has a COPULA family precisely for it, and the adjective supplies the
@@ -403,6 +438,63 @@ func (a *analyzer) predicate(c *syntax.Clause, forced map[string]string) (string
 	// EMPTY surface (because matrixSurface returned ""), and the sentence died
 	// with a diagnostic that pointed nowhere. On real prose this was the
 	// single largest silent failure.
+	//
+	// A bare adjective matrix (いいよ: matrix itself is ADJ) resolves through
+	// the copula BEFORE the lexicon lookup, because いい lives in both: the
+	// table maps it to COMPARE.03 (comparison needing a stimulus nobody
+	// uttered), while the clause shape says bare predication. Clauses with a
+	// verb matrix (青くなる: matrix is なる) skip this and reach lookup, so
+	// CHANGE keeps its sense.
+	if adj := a.matrixAdjective(c); adj != "" {
+		if mm := a.b.Morph(c.Matrix); mm != nil && mm.POS == forest.POSAdj {
+			id := a.copulaSenseFor(c)
+			sense, _ := a.onto.Sense(id)
+			a.declarePredicate(sense)
+			c.Notes = append(c.Notes,
+				"predicate is the bare matrix adjective "+adj+", realized through the copula sense "+id)
+			a.jb.G.Notes = append(a.jb.G.Notes, "bare matrix adjective "+adj+" -> "+id)
+			c.Notes = append(c.Notes, "adjective complement: "+adj)
+			return id, sense
+		}
+	}
+	// だめだよ takes the bare-evaluative path through a different shape: だめ
+	// is a NOUN to the analyser and だ the copula matrix, so matrixAdjective
+	// never fires. The clause is still a bare evaluative — one nominal plus
+	// the copula and nothing else — and the nominal is the complement. This
+	// stays BEFORE the lexicon lookup because だめ lives in the table too
+	// (MODAL.07/COMPARE.04), and letting the lexicon win turns it into a
+	// comparison missing its stimulus.
+	if adj := a.bareEvaluative(c); adj != "" {
+		id := a.copulaSenseFor(c)
+		sense, _ := a.onto.Sense(id)
+		a.declarePredicate(sense)
+		c.Notes = append(c.Notes,
+			"predicate is the bare evaluative "+adj+", realized through the copula sense "+id)
+		a.jb.G.Notes = append(a.jb.G.Notes, "bare evaluative "+adj+" -> "+id)
+		c.Notes = append(c.Notes, "adjective complement: "+adj)
+		// The nominal is the complement, not an object: だめだ has a だめ
+		// object phrase only because the parser files every nominal it sees.
+		// Leaving it bound fills the OBJ slot with "bad" alongside the TAIL
+		// "bad" and renders "A bad bad is bad".
+		c.Object = nil
+		return id, sense
+	}
+	if id, sense := a.lookup(c); id != "" {
+		// A lexicon-resolved bare evaluative still needs its complement:
+		// ほんと resolves to COMPARE.08 through the table, not through the
+		// copula/adjective branch, so no adj:complement was ever filed and
+		// the TAIL construction's Requires filter rejects the only
+		// construction that can realize it. さうだ takes the same path one
+		// step further removed: さう is an adverb to the parser (filed on
+		// the clause, never looked up), だ resolves to COPULA.01 with no
+		// complement at all, and the copula OBJ slot stays empty.
+		if surf := a.bareEvaluativeSurface(c); surf != "" {
+			c.Notes = append(c.Notes, "adjective complement: "+surf)
+		} else if adv := a.bareEvaluativeAdverb(c); adv != "" {
+			c.Notes = append(c.Notes, "adjective complement: "+adv)
+		}
+		return id, sense
+	}
 	// A copula auxiliary is the clause predicate too. Sudachi splits ですね into
 	// です + ね, so the matrix morpheme arrives as an auxiliary rather than as
 	// the single dictionary entry the builtin analyser produced; without this
@@ -424,6 +516,11 @@ func (a *analyzer) predicate(c *syntax.Clause, forced map[string]string) (string
 		a.declarePredicate(sense)
 		return id, sense
 	}
+	// An い-adjective as clause predicate (この道は古い) resolves here, AFTER
+	// the lexicon lookup: 青く in 青くなる carries a CHANGE sense in the table
+	// and must keep it, while a bare いいよ has no verb reading and falls
+	// through lookup to this branch. The earlier reorder put this first and
+	// broke 青くなる into COPULA.01.
 	if adj := a.matrixAdjective(c); adj != "" {
 		id := a.copulaSenseFor(c)
 		sense, _ := a.onto.Sense(id)
@@ -431,6 +528,7 @@ func (a *analyzer) predicate(c *syntax.Clause, forced map[string]string) (string
 		c.Notes = append(c.Notes,
 			"predicate is the い-adjective "+adj+", realized through the copula sense "+id)
 		a.jb.G.Notes = append(a.jb.G.Notes, "adjective predicate "+adj+" -> "+id)
+		c.Notes = append(c.Notes, "adjective complement: "+adj)
 		return id, sense
 	}
 	tok := a.matrixSurface(c)
@@ -772,6 +870,21 @@ func (a *analyzer) tense(c *syntax.Clause, m *forest.Morph) (string, string) {
 		if t := normTense(m.Feat("tense")); t != jlir.TenseUnknown {
 			return t, "morpheme features"
 		}
+		// A bare finite verb with no auxiliary and no tense feature is the
+		// Japanese plain non-past (云ふ, 歩く): the dictionary form asserts
+		// present/future, not UNKNOWN. Leaving it undetermined forces every
+		// such sentence through UNDERDETERMINED and caps literary
+		// certification at zero — 64/81 source events had no tense at all.
+		// Past is always marked (た/ました), so an unmarked verb is never
+		// secretly past; the future overlap is real but the present reading
+		// is the default the construction library realizes.
+		//
+		// Japanese only: English "read/read" is genuinely ambiguous (the
+		// tense_readings feature records it), and defaulting it to present
+		// would silently drop the open reading the golden tests pin.
+		if m.POS == forest.POSVerb && a.src == lang.JA {
+			return jlir.TensePresent, "bare plain verb defaults to non-past present"
+		}
 	}
 	return jlir.TenseUnknown, ""
 }
@@ -1104,7 +1217,7 @@ func (a *analyzer) zeroSubject(c *syntax.Clause, sense *ontology.Sense, ev *jlir
 // discourse layer resolved to Taro is Taro, and quantifying that would be a
 // different proposition.
 func (a *analyzer) quantifyZeroAnaphor(c *syntax.Clause, ev *jlir.Event, z *jlir.Entity, prov []jlir.Provenance) {
-	if z.Referent == nil || z.Referent.Resolved || len(z.Referent.Options) < 2 {
+	if z.Referent == nil || z.Referent.Resolved {
 		return
 	}
 	open := false
@@ -1895,10 +2008,104 @@ func (a *analyzer) matrixAdjective(c *syntax.Clause) string {
 	if m.POS != forest.POSAdj {
 		return ""
 	}
+	// A く-form adjective (青く in 青くなる) is the comitative of なる, not
+	// a bare predicate: the clause HAS a verb matrix elsewhere, and stealing
+	// it here produces a second COPULA.01 event alongside the real CHANGE
+	// one. Only a sentence-final adjective heads its own clause.
 	if m.Feat("adj") != "i" && m.Feat("adj") != "" {
 		return ""
 	}
-	return m.Text(a.b.Source)
+	t := m.Text(a.b.Source)
+	if strings.HasSuffix(t, "く") {
+		return ""
+	}
+	return t
+}
+
+// bareEvaluativeSurface returns the surface a bare nominal contributes as a
+// complement, or "": ほんと has no copula matrix (bare NOUN clause), so
+// bareEvaluative never fires for it, but the TAIL construction still needs
+// adj:complement to select.
+func (a *analyzer) bareEvaluativeSurface(c *syntax.Clause) string {
+	if c == nil {
+		return ""
+	}
+	// A bare-noun clause (ほんと。) has no object phrase: the nominal IS the
+	// matrix. The object-phrase path below covers nominal+copula clauses.
+	if c.Object != nil && c.Object.Head != "" {
+		hm := a.b.Morph(c.Object.Head)
+		if hm != nil {
+			switch strings.TrimSpace(hm.Text(a.b.Source)) {
+			case "ほんと", "本当", "ほんとう":
+				return "ほんと"
+			}
+		}
+	}
+	if c.Matrix != "" {
+		if mm := a.b.Morph(c.Matrix); mm != nil {
+			switch strings.TrimSpace(mm.Text(a.b.Source)) {
+			case "ほんと", "本当", "ほんとう":
+				return "ほんと"
+			}
+		}
+	}
+	return ""
+}
+
+// bareEvaluativeAdverb returns the adverb of a "adverb + copula" clause
+// whose adverb is a bare evaluative (さうだ): さう is ADV to the parser and
+// never reaches the lexicon lookup, so without this the copula resolves with
+// no complement and the OBJ slot stays empty.
+func (a *analyzer) bareEvaluativeAdverb(c *syntax.Clause) string {
+	if c == nil || len(c.Adverbs) == 0 {
+		return ""
+	}
+	for _, id := range c.Adverbs {
+		m := a.b.Morph(id)
+		if m == nil {
+			continue
+		}
+		switch strings.TrimSpace(m.Text(a.b.Source)) {
+		case "そう", "さう":
+			return "そう"
+		}
+	}
+	return ""
+}
+
+// bareEvaluative returns the nominal of a "nominal + copula" clause whose
+// nominal is a bare evaluative (だめだ): one nominal argument, a copula
+// matrix, nothing else. The nominal is the complement, not a theme the copula
+// takes as an object — without this だめだよ resolves through the lexicon to
+// MODAL.07/COMPARE.04 and dies for want of a stimulus nobody uttered.
+func (a *analyzer) bareEvaluative(c *syntax.Clause) string {
+	if c == nil || c.Matrix == "" || c.Object == nil || c.Object.Head == "" {
+		return ""
+	}
+	if c.Subject != nil && !c.Subject.Zero {
+		return ""
+	}
+	m := a.b.Morph(c.Matrix)
+	if m == nil || m.POS != forest.POSAux {
+		return ""
+	}
+	hm := a.b.Morph(c.Object.Head)
+	if hm == nil {
+		return ""
+	}
+	surf := strings.TrimSpace(hm.Text(a.b.Source))
+	switch surf {
+	case "だめ", "ダメ", "駄目", "大丈夫":
+		return surf
+	}
+	// ほんと is the colloquial ほんとう clipped of its う: NOUN to the
+	// analyser, bare evaluative to the clause. Without this it stays a
+	// fragment with UNKNOWN.VERB like だめ did before it.
+	switch surf {
+	case "ほんと", "本当", "ほんとう":
+		return surf
+	}
+	return ""
 }
 
 // copulaSenseFor picks the copula sense that matches the clause's register, so

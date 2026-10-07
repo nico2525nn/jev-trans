@@ -143,7 +143,7 @@ func buildOpenClass() {
 
 	// Adjectives. Registering them is what stops a re-parse from mistaking
 	// "red book" for two nouns, which the clause builder cannot order.
-	enReg(forest.POSAdj, enFs("class", "adjective"), "good", "bad", "big",
+	enReg(forest.POSAdj, enFs("class", "adjective"), "good", "bad", "fine", "right", "big",
 		"small", "large", "little", "long", "short", "high", "low", "old",
 		"new", "young", "hot", "cold", "warm", "cool", "fast", "slow", "easy",
 		"hard", "difficult", "simple", "clear", "dark", "light", "heavy",

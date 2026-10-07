@@ -126,6 +126,7 @@ var enTableA = []entry{
 	{Base: "promise", Spec: "COMMUNICATE.12:0.90"},
 	{Base: "advise", Spec: "COMMUNICATE.13:0.90"},
 	{Base: "apologize", Spec: "COMMUNICATE.14:0.90"},
+	{Base: "thank", Spec: "COMMUNICATE.15:0.90"},
 	{Base: "report", Spec: "COMMUNICATE.02:0.84"},
 	// WORK.04 is READ, which is what an English "read" with a direct object
 	// means; PERCEIVE.01 led this table before and the READ construction was
@@ -202,11 +203,15 @@ var enTableC = []entry{
 	{Base: "more", Spec: "COMPARE.01:0.72 QUANTIFY.01:0.18"},
 	{Base: "less", Spec: "COMPARE.02:0.74 QUANTIFY.03:0.16"},
 	{Base: "better", Spec: "COMPARE.03:0.88"},
+	{Base: "good", Spec: "COMPARE.03:0.86 EXIST.03:0.08"},
+	{Base: "fine", Spec: "COMPARE.03:0.60 EXIST.05:0.24 FEEL.07:0.10"},
 	{Base: "worse", Spec: "COMPARE.04:0.88"},
+	{Base: "bad", Spec: "COMPARE.04:0.86"},
 	{Base: "equal", Spec: "COMPARE.05:0.90"},
 	{Base: "different", Spec: "COMPARE.06:0.90"},
 	{Base: "similar", Spec: "COMPARE.07:0.90"},
 	{Base: "same", Spec: "COMPARE.08:0.90"},
+	{Base: "right", Spec: "COMPARE.08:0.60 MODAL.03:0.20"},
 	{Base: "many", Spec: "QUANTIFY.01:0.90"},
 	{Base: "much", Spec: "QUANTIFY.02:0.82 COMPARE.01:0.10"},
 	{Base: "few", Spec: "QUANTIFY.03:0.90"},

@@ -43,6 +43,7 @@ var jaNouns = map[string]string{
 	"川": "river", "海": "sea", "橋": "bridge",
 	// objects
 	"本": "book", "手紙": "letter", "紙": "paper", "新聞": "newspaper",
+	"良い": "good", "悪い": "poor",
 	"辞書": "dictionary", "ノート": "notebook", "ペン": "pen", "車": "car",
 	"電車": "train", "自転車": "bicycle", "飛行機": "airplane", "船": "ship",
 	"鞄": "bag", "鍵": "key", "机": "desk", "椅子": "chair", "服": "clothes",

@@ -202,6 +202,26 @@ func builtinConstructions() []*Construction {
 			senses("COMMUNICATE.02").comp("quot").note("〜と伝えた"),
 	)
 
+	// --- THANK / APOLOGIZE ---------------------------------------------------
+	// Formulaic social acts take no object: "thank you" has a recipient but
+	// no theme, and "sorry" has neither. The SUBJ-only pattern is what lets a
+	// bare ありがとう。 come out as a sentence rather than dying for want of
+	// an argument no speaker ever utters.
+	out = append(out,
+		enC("C.THANK.EN.01", "THANK", "SUBJ V", "thank", 0.90).
+			senses("COMMUNICATE.15"),
+		enC("C.THANK.EN.02", "THANK", "SUBJ V RECIPIENT", "thank", 0.86).
+			senses("COMMUNICATE.15").note("thank-you with an overt recipient"),
+		jaC("C.THANK.JA.01", "THANK", "SUBJ V", "ありがとう", 0.90).
+			senses("COMMUNICATE.15"),
+		enC("C.APOLOGIZE.EN.01", "APOLOGIZE", "SUBJ V", "apologize", 0.88).
+			senses("COMMUNICATE.14"),
+		enC("C.APOLOGIZE.EN.02", "APOLOGIZE", "SUBJ V to RECIPIENT", "apologize", 0.84).
+			senses("COMMUNICATE.14").note("apology with an overt recipient"),
+		jaC("C.APOLOGIZE.JA.01", "APOLOGIZE", "SUBJ V", "ごめん", 0.90).
+			senses("COMMUNICATE.14"),
+	)
+
 	// --- ASK ---------------------------------------------------------------
 	out = append(out,
 		enC("C.ASK.EN.01", "ASK", "SUBJ V RECIPIENT OBJ", "ask", 0.90).
@@ -511,12 +531,32 @@ func builtinConstructions() []*Construction {
 		enC("C.CMP.EN.03", "COMPARE", "SUBJ V OBJ", "be like", 0.66).
 			senses("COMPARE.07", "COMPARE.08").
 			note("similarity without an explicit standard"),
+		// ほんと on its own is "really?" — a bare affirmation check, not a
+		// comparison. SUBJ V TAIL keeps it to one event ("someone is
+		// right") instead of forcing a stimulus nobody uttered.
+		enC("C.CMP.EN.07", "COMPARE", "SUBJ V TAIL", "be", 0.80).
+			senses("COMPARE.08").tail("right").req("adj:complement", "ほんと").note("bare affirmation: ほんと on its own"),
+		enC("C.CMP.EN.08", "COMPARE", "SUBJ V TAIL", "be", 0.80).
+			senses("COPULA.01").tail("right").req("adj:complement", "そう").note("bare affirmation: さうだ on its own"),
 		jaC("C.CMP.JA.01", "COMPARE", "SUBJ OBJ を STIMULUS と V", "比べる", 0.90).
 			senses("COMPARE.01", "COMPARE.02", "COMPARE.03"),
 		jaC("C.CMP.JA.02", "COMPARE", "SUBJ OBJ に V", "似ている", 0.84).
 			senses("COMPARE.07").note("〜に似ている"),
 		jaC("C.CMP.JA.03", "COMPARE", "SUBJ OBJ と V", "同じ", 0.76).
 			senses("COMPARE.05", "COMPARE.08").note("〜と同じ"),
+		// A bare evaluative adjective is a complete utterance, not a
+		// comparison against a standard: いいよ asserts goodness, it does
+		// not compare two things. It realizes through the copula ("is
+		// good"), because "be good" is not an English lexeme the re-parse
+		// can resolve — the construction lexeme must be a verb the EN
+		// lexicon knows, or the candidate dies in the verifier on a
+		// predicate the round trip cannot reproduce.
+		enC("C.CMP.EN.04", "COMPARE", "SUBJ V TAIL", "be", 0.88).
+			senses("COPULA.01").tail("good").req("adj:complement", "いい").note("bare evaluative: いい on its own realizes as copula + good"),
+		enC("C.CMP.EN.05", "COMPARE", "SUBJ V TAIL", "be", 0.88).
+			senses("COPULA.01").tail("bad").req("adj:complement", "だめ").note("bare evaluative: だめ on its own realizes as copula + bad"),
+		enC("C.CMP.EN.06", "COMPARE", "SUBJ V TAIL", "be", 0.88).
+			senses("COPULA.01").tail("fine").req("adj:complement", "大丈夫").note("bare evaluative: 大丈夫 on its own realizes as copula + fine"),
 	)
 
 	// --- COPULA -----------------------------------------------------------

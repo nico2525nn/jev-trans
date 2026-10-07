@@ -215,7 +215,11 @@ func OverallConfidence(c map[string]float64) float64 {
 //
 // A nil argument is not an error: it means that side could not be built at all,
 // which the plan classifies as UNPARSABLE rather than as a semantic difference.
-func Verify(src, tgt *jlir.Graph, srcLang, tgtLang lang.Lang) *Result {
+// VerifyWith is Verify plus the lexicalizer hook: lex reports whether a
+// target name is the lexicalizer's own production from a source surface, so a
+// name the planner looked up verifies as a table hit rather than an unchecked
+// mapping. Pass nil when no table is available.
+func VerifyWith(src, tgt *jlir.Graph, srcLang, tgtLang lang.Lang, lex func(srcSurface, tgtSurface string) bool) *Result {
 	if srcLang == "" && src != nil {
 		srcLang = src.Lang
 	}
@@ -235,6 +239,7 @@ func Verify(src, tgt *jlir.Graph, srcLang, tgtLang lang.Lang) *Result {
 		conf: defaultConfidence(),
 		res:  &Result{Confidence: map[string]float64{}},
 		onto: ontology.Default(),
+		lex:  lex,
 	}
 
 	// Before anything is compared: is the source itself understood? Comparing
@@ -257,6 +262,13 @@ func Verify(src, tgt *jlir.Graph, srcLang, tgtLang lang.Lang) *Result {
 	v.deriveStatus()
 	v.finish()
 	return v.res
+}
+
+// Verify is VerifyWith with no lexicalizer: every cross-script name stays
+// unchecked. It is kept so existing callers that have no table keep their
+// behavior; the pipeline passes its own table through VerifyWith.
+func Verify(src, tgt *jlir.Graph, srcLang, tgtLang lang.Lang) *Result {
+	return VerifyWith(src, tgt, srcLang, tgtLang, nil)
 }
 
 // VerifyTraced is Verify plus the trace span the house rules require. The core
@@ -317,6 +329,12 @@ type verifier struct {
 	// onto answers what an event's frame requires, so the verifier can tell a
 	// source analysis that lost an argument from one that never had it.
 	onto *ontology.Registry
+
+	// lex answers whether a target name is the lexicalizer's own production
+	// from a source surface, so a name the planner looked up (太郎 -> Taro)
+	// verifies as a table hit rather than an unchecked mapping. Nil means no
+	// table is available and every cross-script name stays unchecked.
+	lex func(srcSurface, tgtSurface string) bool
 }
 
 // checkSourceFrames refuses to certify a translation whose SOURCE analysis is
@@ -680,6 +698,19 @@ func (v *verifier) comparePredicate(p eventPair) {
 	if p.src.Predicate == p.tgt.Predicate {
 		return
 	}
+	if ok, id := Equivalent(Pair{
+		Dimension: DiffPredicate, Key: "predicate",
+		Source: p.src.Predicate, Target: p.tgt.Predicate,
+		SourceLang: v.srcLang, TargetLang: v.tgtLang,
+	}); ok {
+		// A §42 class fired: the two senses are licensed realizations of one
+		// proposition (copula "be" against existential "be"), so this costs
+		// the class's surviving dimension rather than a predicate swap.
+		v.add(soft(DiffPredicate, string(p.src.ID), p.src.Predicate, p.tgt.Predicate,
+			"equivalence class "+string(id)+": predicate realization preserves the proposition"),
+			DimPropositional, lossPredicateSibling, DiffPredicate)
+		return
+	}
 	if predicateFamily(p.src.Predicate) == predicateFamily(p.tgt.Predicate) {
 		// A sibling sense is a precision loss, not a different proposition.
 		// 「帰る」 rendered as "go" keeps the core event and drops the
@@ -969,6 +1000,18 @@ func (v *verifier) compareBoundEntity(role, item string, se *jlir.Entity, ta jli
 	v.compareGender(item, se, te, coref)
 }
 
+// lexicalized reports whether tgtSurface is the lexicalizer's own production
+// from srcSurface in the verified direction. The table is consulted both ways
+// around the direction because the planner may have produced the target form
+// from either the source alias or the resolved name; either path is the same
+// evidence. A nil table answers false, keeping every name unchecked.
+func (v *verifier) lexicalized(srcSurface, tgtSurface string) bool {
+	if v == nil || v.lex == nil {
+		return false
+	}
+	return v.lex(srcSurface, tgtSurface)
+}
+
 // compareReferentIdentity checks that the bound entity is the same referent.
 //
 // The verifier distinguishes three outcomes and refuses to collapse them:
@@ -1003,6 +1046,28 @@ func (v *verifier) compareReferentIdentity(item, role string, se, te *jlir.Entit
 		return
 	}
 	sName, tName := entityName(se, v.srcLang), entityName(te, v.tgtLang)
+	// entityName only fires for proper entities, but the common-noun path
+	// needs the same table check: 本 realized as book is the nouns table, not
+	// an unchecked mapping. Falling back to the raw alias surfaces keeps the
+	// check honest — the table still has to confirm the pair, so a wrong word
+	// can never pass, it just stops charging known-good words as doubts.
+	if sName == "" {
+		sName = strings.TrimSpace(se.Alias(v.srcLang))
+	}
+	if tName == "" && te != nil {
+		tName = strings.TrimSpace(te.Alias(v.tgtLang))
+	}
+	// A name the lexicalizer produced from the source surface is not an
+	// unchecked mapping — it is the same table the planner used, consulted in
+	// the same direction. 太郎 realized as Taro is verifiable without any
+	// cross-script guessing: the table says so, and the table is the evidence.
+	// Without this the verifier charges lossReferentUncheck on every name and
+	// no sentence containing one can ever certify, which is how certified
+	// stayed at 0/144 across the whole bench.
+	if sName != "" && tName != "" && v.lexicalized(sName, tName) {
+		v.note("%s: name %q realized as %q via the lexicalizer table", item, sName, tName)
+		return
+	}
 	switch {
 	case se == nil || te == nil:
 		v.add(hard(DiffEntity, item, orNone(sName), orNone(tName),

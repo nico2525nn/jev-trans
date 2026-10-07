@@ -247,7 +247,7 @@ func (p *jaParse) segment() []jaSpan {
 			cur.to = i
 			continue
 		}
-		if jaIsFinitePredicate(m) {
+		if jaIsFinitePredicateAt(p.ms, i, m) {
 			switch {
 			case cur.matrix < 0:
 				if linker >= cur.from {
@@ -303,7 +303,7 @@ func (p *jaParse) segment() []jaSpan {
 			continue
 		}
 		for j := spans[i].from; j <= spans[i].to; j++ {
-			if jaIsFinitePredicate(p.ms[j]) {
+			if jaIsFinitePredicateAt(p.ms, j, p.ms[j]) {
 				spans[i].matrix = j
 				break
 			}
@@ -327,9 +327,43 @@ func jaIsSentenceEnd(m *forest.Morph) bool {
 // auxiliary roles of plan.md §12 (progressive, completion) are excluded: their
 // tense belongs to the verb they attach to.
 func jaIsFinitePredicate(m *forest.Morph) bool {
+	return jaIsFinitePredicateAt(nil, -1, m)
+}
+
+// jaIsFinitePredicateAt is the positional form: callers that know the index
+// pass the morpheme slice so ので-subordination can be detected. A nil slice
+// degrades to the position-free test.
+func jaIsFinitePredicateAt(ms []*forest.Morph, i int, m *forest.Morph) bool {
 	switch m.POS {
 	case forest.POSVerb:
 		return true
+	case forest.POSInterj:
+		// A formulaic expression is a complete social act with no verb:
+		// ありがとう, ごめん, すみません. The lexicon gives it a speech-act
+		// sense (COMMUNICATE.02/14), so it heads its clause like any other
+		// predicate. Without this every greeting died as a fragment with
+		// UNKNOWN.VERB and the whole conversation bench with it.
+		return true
+	case forest.POSNoun:
+		// A bare formulaic noun heads its own clause: ごめん arrives as NOUN
+		// from the external analyser (not INTERJ). The allowlist is the
+		// closed set of speech-act nouns in the lexicon table — anything
+		// else stays a fragment, because promoting every bare noun to a
+		// predicate would turn 銀色の雲の下 into a claim.
+		if m == nil {
+			return false
+		}
+		switch m.Surface {
+		case "ごめん", "御免", "すみません", "すまん":
+			return true
+		case "ほんと", "本当":
+			// ほんと is NOUN to the analyser but a bare evaluative to the
+			// clause: "really?" with no verb. The lexicon now carries its
+			// sense (MODAL.03/COMPARE.08), so heading the clause connects
+			// to a real predicate instead of UNKNOWN.VERB.
+			return true
+		}
+		return false
 	case forest.POSAux:
 		// An auxiliary role (progressive, completion, request) carries no
 		// tense of its own, so it is never a clause head.
@@ -341,8 +375,42 @@ func jaIsFinitePredicate(m *forest.Morph) bool {
 		}
 		return m.Feat("mood") != ""
 	case forest.POSAdj:
-		// A な-adjective carrying the copula is a predicate (静かではない).
-		return m.Feat("copula") != ""
+		// A な-adjective carrying the copula is a predicate (静かではない),
+		// and so is a bare い-adjective with nothing after it: いいよ and
+		// 大丈夫 are complete utterances, not fragments missing a verb.
+		// The semantics layer already resolves a matrix adjective through
+		// the copula sense, so heading the clause here connects directly to
+		// an existing predicate path instead of UNKNOWN.VERB.
+		if m.Feat("copula") != "" {
+			return true
+		}
+		// A く-form adjective is the comitative of a following なる verb,
+		// never a matrix on its own: 青くなる binds 青く as the comitative
+		// of なる (the adverbialAdj path files it as a clause modifier),
+		// and 悪いので is a subordinate predicate handled by clause
+		// splitting, not by heading a matrix. Either way the adjective
+		// must not win the matrix slot here.
+		if strings.HasSuffix(m.Surface, "く") {
+			return m.Feat("copula") != ""
+		}
+		// Sudachi tags い-adjectives without an adj=i feature, so the
+		// feature test alone rejects いい while accepting builtin-tagged
+		// ones. POS ADJ is already the analyser's claim that this is an
+		// adjective; demanding a second feature for the same fact keeps
+		// real predicates as fragments.
+		//
+		// An い-form adjective directly followed by の/ので is a subordinate
+		// predicate (悪いので…), not a matrix: baseline folded the whole
+		// sentence into one clause headed by the matrix verb and bound 野原を
+		// as its goal. Promoting the adjective to a matrix splits the span
+		// in two and strands the object. The bare-evaluative path (いいよ)
+		// never has の after it, so this costs nothing there.
+		// An い-form adjective directly followed by の/ので is a subordinate
+		// predicate (悪いので…), not a matrix.
+		if ms != nil && i >= 0 && i+1 < len(ms) && ms[i+1] != nil && ms[i+1].Surface == "の" {
+			return false
+		}
+		return true
 	}
 	return false
 }
@@ -385,6 +453,42 @@ func jaConjoinOf(m *forest.Morph) Conjoin {
 }
 
 func jaIsTeConnective(m *forest.Morph) bool { return m.Feat("conj") == "te" }
+
+// jaNaruLater reports whether a なる-family verb follows index i before any
+// sentence end or clause-linking subordinator. It is what keeps 青くなる
+// bound (青く yields the matrix slot to なる) while 悪いので still heads its
+// own clause (ので closes the span before any なる appears).
+func jaNaruLater(ms []*forest.Morph, i int) bool {
+	for j := i + 1; j < len(ms); j++ {
+		m := ms[j]
+		if m == nil {
+			continue
+		}
+		if m.POS == forest.POSPunct {
+			if jaIsSentenceEnd(m) {
+				return false
+			}
+			continue
+		}
+		if jaIsSubordinator(m) {
+			return false
+		}
+		if m.POS == forest.POSVerb && naruLemma(m.Lem) {
+			return true
+		}
+	}
+	return false
+}
+
+// naruLemma reports whether a lemma is なる or a derivative, which is what
+// makes a preceding く-form adjective its comitative rather than a predicate.
+func naruLemma(lem string) bool {
+	switch lem {
+	case "なる", "成る", "なれる", "ナール":
+		return true
+	}
+	return false
+}
 
 func jaIsContent(m *forest.Morph) bool {
 	switch m.POS {
@@ -743,7 +847,7 @@ func (p *jaParse) relative(noIdx, end, index int) *Clause {
 		if m.Case() == "wo" || m.Case() == "mo" {
 			return nil // 「...の...を」 embeds a clause inside an argument
 		}
-		if jaIsFinitePredicate(m) {
+		if jaIsFinitePredicateAt(p.ms, j, m) {
 			return p.embedded(noIdx+1, j+1, index)
 		}
 	}
@@ -758,7 +862,7 @@ func (p *jaParse) embedded(from, to, index int) *Clause {
 	}
 	sp := jaSpan{from: from, to: to, matrix: -1}
 	for j := from; j < to; j++ {
-		if jaIsFinitePredicate(p.ms[j]) {
+		if jaIsFinitePredicateAt(p.ms, j, p.ms[j]) {
 			sp.matrix = j
 			break
 		}
@@ -1011,7 +1115,19 @@ func (p *jaParse) adverbialAdj(m *forest.Morph, i int) bool {
 	for next < len(p.ms) && p.ms[next].POS == forest.POSAffix {
 		next++
 	}
-	return next < len(p.ms) && (p.ms[next].POS == forest.POSVerb || p.ms[next].POS == forest.POSAux)
+	// A く-form is adverbial only when its clause-mate is a verb: 悪い in
+	// 悪いので is followed by の (particle), not by なる, so it is the
+	// predicate of its own subordinate clause, not a modifier of the matrix
+	// one. Filing it as a matrix modifier promotes a sub-clause's content
+	// onto the main event and drops 野原を with it.
+	if next >= len(p.ms) {
+		return false
+	}
+	nm := p.ms[next]
+	if nm.POS == forest.POSParticle || nm.Case() == "の" || jaIsSubordinator(nm) {
+		return false
+	}
+	return nm.POS == forest.POSVerb || nm.POS == forest.POSAux
 }
 
 // zeroSubject creates the first-class zero argument plan.md §15 requires.

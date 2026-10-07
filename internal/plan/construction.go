@@ -407,6 +407,17 @@ func (l *Library) score(c *Construction, ctx Context) Scored {
 		s.Score += 0.05
 		why = append(why, "matches motion direction")
 	}
+	// A bare evaluative names its own reading: いいよ carries "bare
+	// evaluative" in the construction notes, and the complement feature says
+	// the clause has one. Preferring it over the generic comparison keeps
+	// "someone compares someone" from outscoring "someone is good" on raw
+	// naturalness alone.
+	if strings.Contains(strings.ToLower(c.Notes), "bare evaluative") {
+		if _, ok := ctx.Features["adj:complement"]; ok {
+			s.Score += 0.30
+			why = append(why, "bare evaluative matches the complement")
+		}
+	}
 	// An unknown medium buys nothing: the preference for a spoken or a written
 	// register is evidence-driven, and there is no evidence when the event says
 	// nothing about its medium.

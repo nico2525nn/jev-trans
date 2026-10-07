@@ -46,6 +46,11 @@ const (
 	// express to map onto its plain counterpart. Propositional content is
 	// identical; only the pragmatic layer is lost (plan.md §5).
 	ClassHonorificPlain ClassID = "EC4_HONORIFIC_PLAIN_COUNTERPART"
+	// ClassCopulaExist licenses COPULA.01 against EXIST.01: the JA side
+	// resolves a bare adjective through the copula sense while the EN
+	// re-parse resolves "is" to existential be. Both are "X is Y" with the
+	// same arguments; the family names differ but the proposition does not.
+	ClassCopulaExist ClassID = "EC6_COPULA_EXISTENTIAL_BE"
 
 	// ClassGenderNeutral licenses English "they" where the source did not
 	// determine gender. This is the mirror image of plan.md §22's "The female
@@ -165,6 +170,16 @@ var Classes = []Class{
 		},
 	},
 	{
+		ID: ClassCopulaExist, Plan: "42", Title: "copula vs existential be",
+		Cost: DimPropositional,
+		Applies: func(p Pair) bool {
+			if p.Dimension != DiffPredicate {
+				return false
+			}
+			return isCopulaExistPair(p.Source, p.Target)
+		},
+	},
+	{
 		ID: ClassGenderNeutral, Plan: "22/42", Title: "they avoids gender invention",
 		Cost: "",
 		Applies: func(p Pair) bool {
@@ -260,6 +275,20 @@ func isGenderNeutralPronoun(l lang.Lang, s string) bool {
 		return genderNeutralJA[t]
 	}
 	return false
+}
+
+// isCopulaExistPair reports whether two predicate senses are the copula
+// reading of "be" against the existential reading of the same verb. The
+// direction does not matter: either side may carry either sense. COMPARE.08
+// joins the copula side because ほんと resolves to "the same" while its
+// English realization is copula + "right" re-parsed as existential be — the
+// proposition ("someone is right") is one either way.
+func isCopulaExistPair(a, b string) bool {
+	copA := a == "COPULA.01" || a == "COPULA.03" || a == "COMPARE.08"
+	copB := b == "COPULA.01" || b == "COPULA.03" || b == "COMPARE.08"
+	exA := a == "EXIST.01" || a == "EXIST.02"
+	exB := b == "EXIST.01" || b == "EXIST.02"
+	return (copA && exB) || (exA && copB)
 }
 
 // honorificClass classifies a realization as honorific-bearing or plain. It
