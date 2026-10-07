@@ -594,6 +594,13 @@ func collect(t *Tree) ([]string, map[string]string) {
 				trace[n.Label] = strings.Trim(id, "<>")
 			}
 		}
+		if n.Rule == "<np:gap>" && n.Lex != "" {
+			if prev, ok := trace["lexical_gap"]; ok && prev != "" {
+				trace["lexical_gap"] = prev + " | " + n.Lex
+			} else {
+				trace["lexical_gap"] = n.Lex
+			}
+		}
 		for _, c := range n.Children {
 			walk(c)
 		}

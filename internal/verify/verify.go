@@ -110,6 +110,14 @@ const (
 	lossZeroRealization = 0.06
 	lossPronounChoice   = 0.05
 	lossReferentUncheck = 0.08
+	// lossLexicalGap is the price of a carried lexical gap: the referent is
+	// understood well enough to be an argument, but its target surface is
+	// missing and the candidate carries the source surface in brackets. It is
+	// smaller than a referent swap (the argument is not wrong, it is open)
+	// and larger than an unchecked alignment (the gap is certain, not a doubt),
+	// so that honestly-marked partial translations grade as LOSSY: eligible,
+	// uncertified, and never EXACT.
+	lossLexicalGap = 0.30
 	// lossTenseUndetermined is charged when the source did not determine its tense
 	// and the target committed to one. It is smaller than a real tense change
 	// because nothing was contradicted, but it is not nothing: the proposition
@@ -971,6 +979,26 @@ func (v *verifier) compareBoundEntity(role, item string, se *jlir.Entity, ta jli
 //     alignment rests on the pipeline's own identity mapping and is recorded as
 //     a soft unchecked loss rather than a silent pass.
 func (v *verifier) compareReferentIdentity(item, role string, se, te *jlir.Entity) {
+	// A carried lexical gap is an open translation debt on whichever side
+	// carries it: "[雀]" in a target sentence says the source word stands
+	// untranslated. Identity keys agree on it by construction — both sides
+	// reduce to gap:雀 — so without this branch the check would pass over the
+	// one entity every honest partial translation shares, and the candidate
+	// would report EXACT for having translated nothing. The debt is charged
+	// here, at the target end where the filler actually stands, so the status
+	// derivation downstream can only ever read LOSSY.
+	if gm := gapMeaning(te); gm != "" {
+		v.add(soft(DiffEntity, item, orNone(entityName(se, v.srcLang)), "["+gm+"]",
+			"role "+role+" is carried as the untranslated source surface ["+gm+"]; the referent is understood, its target form is open"),
+			DimReferential, lossLexicalGap, DiffEntity, confKeyRole(role))
+		return
+	}
+	if gm := gapMeaning(se); gm != "" {
+		v.add(soft(DiffEntity, item, "["+gm+"]", orNone(entityName(te, v.tgtLang)),
+			"role "+role+" is a carried lexical gap on the source side; the referent is understood, its target form is open"),
+			DimReferential, lossLexicalGap, DiffEntity, confKeyRole(role))
+		return
+	}
 	if sameReferent(v.src, v.tgt, se, te) {
 		return
 	}
@@ -1635,6 +1663,18 @@ func entityKeys(g *jlir.Graph, e *jlir.Entity) map[string]bool {
 		if a.Kind == "name" || a.Kind == "translation" {
 			keys["nm:"+strings.ToLower(s)] = true
 		}
+		// A carried lexical gap is a namespaced identity, not a translation:
+		// the "[雀]" in a target sentence denotes the same referent as the 雀
+		// in the source sentence, whatever 雀 means. Keys of both sides are
+		// reduced to the inner surface so the filler can never match a real
+		// word by accident — [雀] can only ever key against [雀] — and so a
+		// filler never has to pretend to be an English noun to survive the
+		// referent check.
+		if a.Kind == "gap" {
+			if inner := gapSurface(s); inner != "" {
+				keys["gap:"+strings.ToLower(inner)] = true
+			}
+		}
 	}
 	for canon, ne := range g.NamedEntities {
 		for _, form := range ne.Forms {
@@ -1650,6 +1690,39 @@ func entityKeys(g *jlir.Graph, e *jlir.Entity) map[string]bool {
 		}
 	}
 	return keys
+}
+
+// gapSurface strips the bracket marker off a carried lexical gap, or ""
+// when the surface is not one. The bracket is what keeps the filler from
+// reading as a translation: bare 雀 in an English sentence would be a
+// hallucinated noun, while [雀] says the source word is carried, not rendered.
+func gapSurface(s string) string {
+	s = strings.TrimSpace(s)
+	if len(s) < 2 || !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+		return ""
+	}
+	return strings.TrimSpace(s[1 : len(s)-1])
+}
+
+// gapMeaning returns the unresolved source surface of e, or "" when e is not a
+// carried gap. Both directions reduce through this one function so the source
+// side and the target side cannot disagree about what the brackets mean.
+func gapMeaning(e *jlir.Entity) string {
+	if e == nil {
+		return ""
+	}
+	for _, a := range e.Aliases {
+		if a.Kind != "gap" {
+			continue
+		}
+		if inner := gapSurface(a.Surface); inner != "" {
+			return inner
+		}
+		if inner := gapSurface(entityName(e, "")); inner != "" {
+			return inner
+		}
+	}
+	return ""
 }
 
 func intersects(a, b map[string]bool) bool {

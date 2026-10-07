@@ -408,6 +408,7 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 
 	// --- noun phrase reading ---------------------------------------------
 	head := np.Noun
+	filler := np.GapFiller()
 	if head == "" {
 		head = aliasFor(rt.g, rt.entity(np), rt.l)
 	}
@@ -465,8 +466,20 @@ func (rt *realizer) enNPAlts(np *NPPlan, slot, prep string, initial bool) []fore
 			if !np.NumberDetermined {
 				note = "undetermined number"
 			}
+			rule := "<np>"
+			if filler != "" {
+				// The alternative carries an honest lexical gap. The marker
+				// rides on the Rule field rather than in free text because the
+				// Rule is the one annotation the re-parser is already required
+				// to read off every alternative it walks.
+				rule = "<np:gap>"
+				if note != "" {
+					note += "; "
+				}
+				note += "lexical gap carried as [" + filler + "]"
+			}
 			alts = append(alts, forest.Alt{
-				Lex: lex, Probability: prob, Hard: true, Rule: "<np>", Note: note,
+				Lex: lex, Probability: prob, Hard: true, Rule: rule, Note: note,
 			})
 		}
 	}

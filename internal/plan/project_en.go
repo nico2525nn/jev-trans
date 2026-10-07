@@ -268,6 +268,26 @@ func enNPPlan(r Request, p *Projection, gp genderPolicy, ev *jlir.Event, role st
 			np.Noun = n
 		} else if e.Proper || hasNameAlias(e, lang.EN) {
 			// already reported by nounFor
+		} else if fill := gapFiller(g, e, r.Source); fill != "" {
+			// A lexical gap must not void the sentence: the referent is
+			// understood well enough to be an argument (the analysis bound
+			// it), only its target surface is missing. Carrying the source
+			// surface in brackets says exactly that — "something goes here,
+			// and this is what we know about it" — instead of reporting the
+			// whole translation unachievable because one word is unknown.
+			//
+			// The brackets are load-bearing, not decoration. A bare source
+			// word inside an English sentence is a hallucination the
+			// re-parser would accept as an English noun, at which point the
+			// verifier compares the bracket word against itself and reports
+			// EXACT on a sentence that translated nothing. The marker makes
+			// the filler grammatical looking without making it grammatical:
+			// the re-parser treats [雀] as an unresolved form, the graph
+			// carries the gap explicitly, and the verifier charges what the
+			// filler actually costs rather than being fooled by it.
+			np.Noun = fill
+			np.Note("lexical gap carried as " + fill + ": understood as an argument, no target surface known")
+			loss(p, DimReferential, "lexical_gap", 0.55, ev.ID, e.ID, "no English realization of %s in the source graph; carried as %s", entityKey(e), fill)
 		} else {
 			np.Note("no English surface form for " + entityKey(e) + "; the referent is left unrealized rather than transliterated")
 			loss(p, DimReferential, "lexical_gap", 0.55, ev.ID, e.ID, "no English realization of %s in the source graph", entityKey(e))
@@ -368,6 +388,38 @@ func enNPPlan(r Request, p *Projection, gp genderPolicy, ev *jlir.Event, role st
 		np.DeterminerOpts = nil
 	}
 	return np
+}
+
+// gapFiller returns the honest bracketed form of a referent the target has no
+// word for, or "" when even that is not available.
+//
+// The form is the source surface in square brackets: [雀]. The surface comes
+// from the entity's own aliases and must already be the source script —
+// gapFiller refuses a surface that is not, so a filler can never smuggle
+// target-script text past the check that the source script belongs in the
+// gaps. Proper names are excluded: a name is an identity to transliterate
+// (plan.md §51), not a gap to carry, and naming it here would route names
+// around the transliteration table that exists for them.
+func gapFiller(g *jlir.Graph, e *jlir.Entity, src lang.Lang) string {
+	if g == nil || e == nil || e.Proper || hasNameAlias(e, lang.EN) {
+		return ""
+	}
+	if e.Zero {
+		return ""
+	}
+	for _, a := range e.Aliases {
+		s := strings.TrimSpace(a.Surface)
+		if s == "" || a.Kind == "zero" {
+			continue
+		}
+		if a.Lang != "" && a.Lang != src {
+			continue
+		}
+		if src == lang.JA && !surfaceFits(s, lang.EN) {
+			return "[" + s + "]"
+		}
+	}
+	return ""
 }
 
 // enPronouns is the closed set of English pronouns. A form in it is a pronoun

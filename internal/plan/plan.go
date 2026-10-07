@@ -351,6 +351,27 @@ func (n *NPPlan) Note(msg string) {
 	n.Notes = append(n.Notes, msg)
 }
 
+// GapFiller reports the source surface an honest bracketed filler carries, or
+// "" when the phrase is a fully realized target form.
+//
+// A filler like [雀] is not a translation and must never read as one: the
+// re-parser resolves it back to the source referent instead of inventing an
+// English noun, and the verifier charges the open lexical gap rather than
+// comparing [雀] to itself and calling that a match.
+func (n *NPPlan) GapFiller() string {
+	if n == nil || n.Noun == "" {
+		return ""
+	}
+	s := strings.TrimSpace(n.Noun)
+	if len(s) >= 2 && strings.HasPrefix(s, "[") && strings.HasSuffix(s, "]") {
+		inner := strings.TrimSpace(s[1 : len(s)-1])
+		if inner != "" {
+			return inner
+		}
+	}
+	return ""
+}
+
 // Head returns the noun phrase without determiner or pronoun, which is what
 // article choice and Japanese particle attachment need.
 func (n *NPPlan) Head() string {

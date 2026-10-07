@@ -70,6 +70,14 @@ type Phrase struct {
 	// Zero marks an argument with no overt realization, which is the normal
 	// case for Japanese subjects.
 	Zero bool `json:"zero,omitempty"`
+	// Gap marks a carried lexical gap: the phrase is a bracketed source
+	// surface ([雀]) standing in for a target form the system does not have.
+	// The brackets are the marker, not decoration — without them the inner
+	// token reads as an ordinary noun and the honest partial translation
+	// becomes indistinguishable from a finished one. The semantics layer
+	// reads this flag rather than re-deriving it from spans, because span
+	// text is a byte range and the flag is the parse decision.
+	Gap bool `json:"gap,omitempty"`
 	// Relative is a clause serving as a noun modifier.
 	Relative *Clause `json:"relative,omitempty"`
 	// Probability carries the attachment weight.
@@ -90,7 +98,6 @@ type Clause struct {
 	Index int `json:"index"`
 	// Conjoin is the relation to the preceding clause.
 	Conjoin Conjoin `json:"conjoin,omitempty"`
-
 	// Matrix is the head predicate morpheme. Empty only for fragments.
 	Matrix string `json:"matrix,omitempty"`
 	// Auxiliaries lists supporting morphemes (English be/have/do, Japanese

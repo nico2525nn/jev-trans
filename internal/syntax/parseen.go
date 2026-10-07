@@ -887,7 +887,17 @@ func enIsVerbLikeAt(w []*forest.Morph, k int) bool {
 	if m.POS != forest.POSVerb {
 		return false
 	}
-	if k > 0 && (enIsDet(w[k-1]) || enIsPossessiveDet(w[k-1]) || enIsPunct(w[k-1])) {
+	if k > 0 && (enIsDet(w[k-1]) || enIsPossessiveDet(w[k-1])) {
+		return false
+	}
+	if k > 0 && enIsPunct(w[k-1]) && w[k-1].Surface != "]" {
+		// A verb-shaped word right after punctuation that is not a gap closer
+		// is a noun ("[the walk] was long", "[come] here"), which a POS tag
+		// alone cannot decide. A verb right after "]" is the ordinary case of
+		// a sentence whose argument is a carried lexical gap — "[雀]が…
+		// [ate]" — and refusing it turns every honestly-marked partial
+		// translation back into a verb-less fragment on re-parse, at which
+		// point the verifier can no longer tell what it is verifying.
 		return false
 	}
 	return true
@@ -1085,6 +1095,13 @@ func enObjectLimit(w []*forest.Morph, from, n int) int {
 			return k
 		case m.POS == forest.POSPunct && (m.Surface == "." || m.Surface == ";"):
 			return k
+		case m.Surface == "[":
+			// A gap closer bounds the same phrase the opener began: stopping
+			// the object window at "[" would read "a" as the whole object in
+			// "ate a [銀糸]" and strand the gap outside every phrase.
+			if e := enGapEnd(w, k, n); e > 0 {
+				k = e - 1
+			}
 		}
 	}
 	return n
@@ -1112,11 +1129,32 @@ func enNPEndForward(w []*forest.Morph, a, b int) int {
 			k++
 		}
 		if k < b && enIsNounish(w[k]) {
+			// A determiner followed by a carried gap ("a [銀糸]"): the inner
+			// token is the head but the phrase only ends past the closer.
+			// Stopping at the inner noun strands "]" outside every phrase and
+			// the prepositional loop drops the whole oblique argument.
+			if e := enGapEnd(w, k+1, b); e > 0 {
+				return e
+			}
 			return k + 1
+		}
+		if k < b && w[k].Surface == "[" {
+			if e := enGapEnd(w, k, b); e > 0 {
+				return e
+			}
+		}
+		return a
+	}
+	if w[a].Surface == "[" {
+		if e := enGapEnd(w, a, b); e > 0 {
+			return e
 		}
 		return a
 	}
 	if enIsNounish(w[a]) {
+		if e := enGapEnd(w, a+1, b); e > 0 {
+			return e
+		}
 		return a + 1
 	}
 	return a
@@ -1131,6 +1169,33 @@ func enNPEndForward(w []*forest.Morph, a, b int) int {
 // competing alternative; the first is kept.
 func enFindNP(w []*forest.Morph, a, b int) enNP {
 	var np enNP
+	// A leading carried gap owns the phrase: "A [雀]" and "[雀]" are one noun
+	// phrase whose head is the inner token. The backward scan below stops at
+	// the inner noun and strands the brackets outside the span, so the gap is
+	// joined here, mirroring the object path. It only fires on a well-formed
+	// bracket pair, which only the realizer's own fillers produce.
+	i := a
+	for i < b && enIsPunct(w[i]) {
+		i++
+	}
+	j := i
+	for j < b && enIsLeftModifier(w[j]) {
+		j++
+	}
+	if j < b && w[j].Surface == "[" {
+		if e := enGapEnd(w, j, b); e > 0 {
+			if inner := enGapHead(w, j, e); inner >= 0 {
+				for x := i; x < e && x != inner; x++ {
+					np.Modifiers = append(np.Modifiers, x)
+				}
+				np.ok = true
+				np.Head = inner
+				np.Start = i
+				np.End = e
+				return np
+			}
+		}
+	}
 	head := -1
 	for k := b - 1; k >= a; k-- {
 		if enIsPunct(w[k]) || enIsDet(w[k]) {
@@ -1223,12 +1288,55 @@ func enFindObjectNP(w []*forest.Morph, a, b int) enNP {
 	}
 	var head int
 	switch {
+	case w[i].Surface == "[":
+		// The object itself is a carried gap: "[雀] ate". The inner token is
+		// whatever the source script wrote, and the bracket says not to read
+		// it as English. Without this the bracket is punctuation, the gap
+		// word is a bare noun with no phrase around it, and the clause loses
+		// its argument on re-parse.
+		if e := enGapEnd(w, i, b); e > 0 {
+			if inner := enGapHead(w, i, e); inner >= 0 {
+				head = inner
+				for x := i; x < e && x != inner; x++ {
+					np.Modifiers = append(np.Modifiers, x)
+				}
+				// The span ends past the closer: the phrase *is* the bracketed
+				// form, and ending it at the inner token re-split what was just
+				// joined.
+				np.ok = true
+				np.Head = head
+				np.Start = i
+				np.End = e
+				return np
+			}
+		}
+		return np
 	case enIsNounish(w[i]):
 		head = i
 	case enIsLeftModifier(w[i]):
 		k := i
 		for k < b && enIsLeftModifier(w[k]) {
 			k++
+		}
+		if k < b && w[k].Surface == "[" {
+			// A determiner followed by a gap: "a [銀糸]". The bracket is the
+			// head's noun phrase, not punctuation after it, so the scan jumps
+			// the whole gap rather than demanding an English noun where a
+			// carried source surface stands.
+			if e := enGapEnd(w, k, b); e > 0 {
+				if inner := enGapHead(w, k, e); inner >= 0 {
+					head = inner
+					for x := i; x < e && x != inner; x++ {
+						np.Modifiers = append(np.Modifiers, x)
+					}
+					np.ok = true
+					np.Head = head
+					np.Start = i
+					np.End = e
+					return np
+				}
+			}
+			return np
 		}
 		if k >= b || !enIsNounish(w[k]) {
 			return np
@@ -1243,6 +1351,15 @@ func enFindObjectNP(w []*forest.Morph, a, b int) enNP {
 	np.ok = true
 	np.Head = head
 	s := head + 1
+	// A lexical gap is bracketed at realization time ([雀]) and must survive
+	// re-parse as one noun: without this the bracket splits the phrase, the
+	// object loses its head, and every partial translation dies in the
+	// verifier before it can be graded.
+	if s < b && w[s].Surface == "[" {
+		if e := enGapEnd(w, s, b); e > 0 {
+			s = e
+		}
+	}
 	for s < b && enIsLeftModifier(w[s]) {
 		np.Modifiers = append(np.Modifiers, s)
 		s++
@@ -1260,19 +1377,89 @@ func enFindObjectNP(w []*forest.Morph, a, b int) enNP {
 	return np
 }
 
+// enGapEnd returns the index just past the "]" closing the bracket opened at
+// i, or -1 when there is no well-formed gap there. The inside must be
+// non-empty and must not itself contain a bracket: nested or empty brackets
+// are not gap markers, they are punctuation, and treating them as markers
+// would let arbitrary text smuggle itself past the gap check.
+func enGapEnd(w []*forest.Morph, i, b int) int {
+	if i < 0 || i >= b || w[i].Surface != "[" {
+		return -1
+	}
+	j := i + 1
+	for j < b && w[j].Surface != "]" {
+		if w[j].Surface == "[" {
+			return -1
+		}
+		j++
+	}
+	if j >= b || j == i+1 {
+		return -1
+	}
+	return j + 1
+}
+
+// enGapHead returns the head token inside a gap span: the first noun-like
+// token, or the first token at all when nothing inside is noun-like. The
+// re-parser tags [雀] as an opaque foreign noun, so the head is whatever it
+// is; what matters is that the span has exactly one.
+func enGapHead(w []*forest.Morph, i, e int) int {
+	for k := i + 1; k < e-1; k++ {
+		if enIsNounish(w[k]) {
+			return k
+		}
+	}
+	if i+1 < e-1 {
+		return i + 1
+	}
+	return -1
+}
+
 // --- phrase construction -------------------------------------------------
 
 // phraseOf turns a located noun phrase into a Phrase and marks the tokens it
 // consumed so nothing is counted twice.
 func (p *enParser) phraseOf(w []*forest.Morph, np enNP, consumed []bool) *Phrase {
-	if !np.ok || np.Head < 0 || np.Head >= len(w) {
+	if !np.ok || np.Start < 0 || np.End > len(w) || np.Start >= np.End {
 		return nil
+	}
+	head := np.Head
+	if head < 0 || head >= len(w) {
+		// A bracketed gap has no English head to point at: the inner token is
+		// source script by design. The phrase still exists — the bracketed
+		// span *is* the noun phrase — and the head falls back to the first
+		// content token inside it so the span, not a nil, is what downstream
+		// code reads.
+		head = -1
+		for k := np.Start; k < np.End && k < len(w); k++ {
+			if enIsNounish(w[k]) || (w[k].Surface != "[" && w[k].Surface != "]" && !enIsPunct(w[k]) && !enIsDet(w[k])) {
+				head = k
+				break
+			}
+		}
+		if head < 0 {
+			return nil
+		}
 	}
 	ph := &Phrase{
 		ID:          p.nextPhraseID(),
-		Head:        w[np.Head].ID,
+		Head:        w[head].ID,
 		Probability: 1,
 		Span:        jlir.Span{Start: w[np.Start].Start, End: w[np.End-1].End},
+	}
+	// The span is decided by token offsets, not by what the tokens spell: the
+	// phrase "A [雀]" covers bytes 0-7 including the determiner, so a span-text
+	// check alone would never see the brackets. The token scan is the actual
+	// parse decision — every gap path above routes through enGapEnd, which only
+	// fires on a well-formed bracket pair — and the flag carries that decision
+	// to the semantics layer without re-derivation.
+	for k := np.Start; k < np.End && k < len(w); k++ {
+		if w[k].Surface == "[" {
+			if enGapEnd(w, k, np.End) == np.End {
+				ph.Gap = true
+				break
+			}
+		}
 	}
 	for _, m := range np.Modifiers {
 		ph.Modifiers = append(ph.Modifiers, w[m].ID)
@@ -1281,25 +1468,25 @@ func (p *enParser) phraseOf(w []*forest.Morph, np enNP, consumed []bool) *Phrase
 		ph.Possessors = append(ph.Possessors, w[ps[0]].ID)
 		ph.Modifiers = append(ph.Modifiers, w[ps[0]].ID)
 	}
-	head := w[np.Head]
+	headM := w[head]
 	switch {
-	case head.POS == forest.POSNum:
-		ph.Numeral = head.Lem
-	case head.POS == forest.POSPronoun:
+	case headM.POS == forest.POSNum:
+		ph.Numeral = headM.Lem
+	case headM.POS == forest.POSPronoun:
 		ph.Pronoun = true
 	}
-	if d := head.Feat("demonstrative"); d == "true" {
-		ph.Demonstrative = head.Lem
+	if d := headM.Feat("demonstrative"); d == "true" {
+		ph.Demonstrative = headM.Lem
 	}
 	// Count agreement is English-specific pressure on the translation: an
 	// article, a plural form and a verb form all depend on it.
 	switch {
-	case head.Feat("number") == "plur":
+	case headM.Feat("number") == "plur":
 		ph.Notes = append(ph.Notes, "head is plural: the target must realize plural marking")
-	case enIrregularPlurals[strings.ToLower(head.Lem)] != "":
-		ph.Notes = append(ph.Notes, "irregular plural of "+enIrregularPlurals[strings.ToLower(head.Lem)])
+	case enIrregularPlurals[strings.ToLower(headM.Lem)] != "":
+		ph.Notes = append(ph.Notes, "irregular plural of "+enIrregularPlurals[strings.ToLower(headM.Lem)])
 	}
-	if enMassNouns[strings.ToLower(head.Lem)] {
+	if enMassNouns[strings.ToLower(headM.Lem)] {
 		ph.Notes = append(ph.Notes, "mass noun: English forbids a plural here, the target may need a counter")
 	}
 	if len(np.InternalPPs) > 0 {

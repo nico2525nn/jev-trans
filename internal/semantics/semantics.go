@@ -1211,6 +1211,17 @@ func validGender(v string) string {
 // gender they appear to assert is less certain and the confidence says so.
 var homophonousPronouns = map[string]bool{"彼": true, "彼女": true, "彼氏": true}
 
+// gapInnerText returns the surface inside a bracketed lexical-gap span, or ""
+// when the text is not one. It lives next to the entity builder because the
+// builder is the one place that must not mistake the span for a translation.
+func gapInnerText(text string) string {
+	s := strings.TrimSpace(text)
+	if len(s) < 2 || !strings.HasPrefix(s, "[") || !strings.HasSuffix(s, "]") {
+		return ""
+	}
+	return strings.TrimSpace(s[1 : len(s)-1])
+}
+
 // entityFor returns (creating if needed) the entity a phrase denotes.
 func (a *analyzer) entityFor(p *syntax.Phrase, slot string) *jlir.Entity {
 	if p == nil {
@@ -1282,6 +1293,27 @@ func (a *analyzer) entityFor(p *syntax.Phrase, slot string) *jlir.Entity {
 	// the realizer would pick up a particle that is not part of the name.
 	if text != "" && surface != text && !isSurfacePlusMarker(text, surface) {
 		e.Aliases = append(e.Aliases, jlir.Alias{Surface: text, Lang: a.src, Span: &sp, Kind: "alias"})
+	}
+	// A bracketed span is a carried lexical gap, not a translation: "[雀]" in
+	// an English sentence says "the source word goes here, untranslated". The
+	// surface alone would read as a resolved English noun — the verifier would
+	// compare 雀 to itself and call that a match — so the entity records the
+	// gap explicitly. The phrase flag is authoritative: span text checks alone
+	// miss it whenever the phrase covers more than the brackets ("A [雀]"
+	// spans bytes 0-7), while the flag is the parse decision itself, set only
+	// on a well-formed bracket pair. Span text is the fallback for phrases
+	// built by other paths that never set the flag.
+	if p.Gap || gapInnerText(p.Span.Text(a.b.Source)) != "" {
+		if t := p.Span.Text(a.b.Source); gapInnerText(t) != "" {
+			text = t
+		} else if mh := a.b.Morph(p.Head); mh != nil && gapInnerText(mh.Surface) != "" {
+			text = "[" + gapInnerText(mh.Surface) + "]"
+		} else {
+			text = "[" + strings.TrimSpace(surface) + "]"
+		}
+		e.Aliases = append(e.Aliases, jlir.Alias{Surface: text, Lang: a.src, Span: &sp, Kind: "gap"})
+		e.Prov = append(e.Prov, jlir.PredSpan(jlir.OriginLexical, p.Span, a.b.Source, 1.0,
+			"entity %q is a carried lexical gap: understood as an argument, no target surface known", text))
 	}
 	if p.Honorific != "" {
 		sp := p.Span
