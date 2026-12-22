@@ -58,7 +58,12 @@ type ProcessConfig struct {
 	Dir string
 	// Env replaces the child environment when non-nil.
 	Env []string
-	// StartupTimeout bounds the handshake with the backend.
+	// StartupTimeout, when positive, bounds the first exchange after the
+	// process is (re)started: that exchange is the handshake, since the
+	// backend loads its dictionary before it can answer anything. The
+	// effective deadline is the smaller of StartupTimeout and the request
+	// timeout. Zero leaves the first exchange under the request timeout
+	// alone.
 	StartupTimeout time.Duration
 	// RequestTimeout bounds one request/response exchange. It defaults to 30s
 	// so a caller with no deadline of its own still cannot hang forever.
@@ -178,7 +183,7 @@ func (p *ProcessAnalyzer) Analyze(ctx context.Context, text string, pr Profile) 
 	// A caller passing context.Background() would otherwise wait forever on a
 	// backend that started and then stopped answering, which is the exact
 	// failure a process boundary is supposed to contain.
-	ctx, cancel := context.WithTimeout(ctx, p.requestTimeout())
+	ctx, cancel := context.WithTimeout(ctx, p.exchangeTimeout())
 	defer cancel()
 
 	if err := p.startLocked(); err != nil {
@@ -258,18 +263,25 @@ func (p *ProcessAnalyzer) Close() error {
 	return p.stopLocked()
 }
 
-// requestTimeout bounds one exchange. It is the minimum of the configured
-// startup budget and a per-request budget, because the two answer different
-// questions: how long the backend may take to become usable, and how long it
-// may then take to answer.
+// requestTimeout bounds one exchange once the backend is up.
 func (p *ProcessAnalyzer) requestTimeout() time.Duration {
 	t := p.cfg.RequestTimeout
 	if t <= 0 {
 		t = 30 * time.Second
 	}
-	if st := p.cfg.StartupTimeout; st > 0 && st < t {
-		t = st * 4
-		if t <= 0 {
+	return t
+}
+
+// exchangeTimeout bounds the exchange Analyze is about to run. The caller
+// must hold p.mu. When the process is not running yet, this exchange doubles
+// as the handshake, so a configured StartupTimeout caps it: a backend that
+// cannot load its dictionary and answer once inside that budget is treated
+// as failed to start, not as a slow request.
+func (p *ProcessAnalyzer) exchangeTimeout() time.Duration {
+	t := p.requestTimeout()
+	running := p.started && p.cmd != nil && p.cmd.ProcessState == nil
+	if !running {
+		if st := p.cfg.StartupTimeout; st > 0 && st < t {
 			t = st
 		}
 	}
@@ -281,20 +293,15 @@ func (p *ProcessAnalyzer) startLocked() error {
 	if p.started && p.cmd != nil && p.cmd.ProcessState == nil {
 		return nil
 	}
-	timeout := p.cfg.StartupTimeout
-	if timeout <= 0 {
-		timeout = 20 * time.Second
-	}
 	// The process must NOT be created with CommandContext against a startup
 	// timeout. CommandContext ties the child's whole lifetime to that context,
 	// so a deferred cancel at the end of this function kills the backend before
 	// it can answer a single request — which is exactly what happened, and it
 	// surfaced as "backend closed the stream" with no stderr.
 	//
-	// StartupTimeout therefore bounds the handshake only: the first response is
-	// read under it. A per-request deadline is enforced by scan(), which kills
-	// the process when the caller's context expires.
-	_ = timeout
+	// StartupTimeout is therefore enforced by Analyze, which caps the first
+	// exchange after a (re)start at that budget (see exchangeTimeout); scan()
+	// kills the process when that context expires.
 	cmd := exec.Command(p.cfg.Command, p.cfg.Args...)
 	cmd.Dir = p.cfg.Dir
 	if p.cfg.Env != nil {
@@ -382,6 +389,11 @@ func SudachiConfig(dictionary string) ProcessConfig {
 	}
 	adapter := ResolveAdapter()
 	if adapter == "" {
+		// Nothing found near the executable or the working directory. Keep
+		// the repository-relative name so the eventual start error names
+		// the file that is missing instead of failing on an empty argument;
+		// it only resolves when the working directory is the repository
+		// root, which is why ResolveAdapter is tried first.
 		adapter = "tools/sudachi_backend.py"
 	}
 	return ProcessConfig{
@@ -413,12 +425,14 @@ func SudachiConfig(dictionary string) ProcessConfig {
 func ResolveAdapter() string {
 	const rel = "tools/sudachi_backend.py"
 	if p := os.Getenv("JEV_SUDACHI_ADAPTER"); p != "" {
-		if st, err := os.Stat(p); err == nil && !st.IsDir() {
-			if abs, err := filepath.Abs(p); err == nil {
-				return abs
-			}
-			return p
+		// An explicit override is authoritative. Returning some other
+		// adapter when the configured path is wrong would silently analyse
+		// with a backend the operator did not choose; returning the path
+		// as given makes the start error name it.
+		if abs, err := filepath.Abs(p); err == nil {
+			return abs
 		}
+		return p
 	}
 	var roots []string
 	if exe, err := os.Executable(); err == nil {

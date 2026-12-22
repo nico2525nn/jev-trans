@@ -397,7 +397,17 @@ func cmdLex(args []string) error {
 // that imports but cannot build its dictionary would otherwise look configured
 // and fail on every sentence.
 func sudachiUsable() bool {
-	cmd := exec.Command("python3", "tools/sudachi_backend.py", "--selftest", "今日はいい天気ですね。")
+	// Resolve the adapter the same way SudachiConfig will, or the check and
+	// the backend disagree whenever the working directory is not the
+	// repository root: the check fails on a relative path that was never
+	// going to be used, and auto mode silently stays on the builtin.
+	adapter := lex.ResolveAdapter()
+	if adapter == "" {
+		return false
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "python3", adapter, "--selftest", "今日はいい天気ですね。")
 	out, err := cmd.Output()
 	if err != nil {
 		return false

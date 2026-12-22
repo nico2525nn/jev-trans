@@ -3,6 +3,7 @@ package lex
 import (
 	"context"
 	"errors"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -283,5 +284,52 @@ func TestProcessBackendRespectsItsOwnDeadline(t *testing.T) {
 	}
 	if elapsed > 8*time.Second {
 		t.Errorf("waited %v, want the exchange abandoned near the 2s request timeout", elapsed)
+	}
+}
+
+// TestProcessBackendStartupTimeoutCapsFirstExchange is the regression test
+// for the dead StartupTimeout: startLocked used to compute it and throw it
+// away with _ = timeout, so a backend that never became usable was bounded
+// only by the (much longer) request timeout.
+func TestProcessBackendStartupTimeoutCapsFirstExchange(t *testing.T) {
+	p := NewProcessAnalyzer(ProcessConfig{
+		Command:        "python3",
+		Args:           []string{"-c", "import sys\nfor line in sys.stdin:\n    pass\n"},
+		Name:           "silent",
+		StartupTimeout: 300 * time.Millisecond,
+		RequestTimeout: 30 * time.Second,
+	})
+	defer p.Close()
+	start := time.Now()
+	_, err := p.Analyze(context.Background(), "テスト", ProfileModern)
+	elapsed := time.Since(start)
+	if err == nil {
+		t.Skip("the silent backend answered; nothing to assert")
+	}
+	if elapsed > 5*time.Second {
+		t.Errorf("waited %v, want the first exchange abandoned near the 300ms startup timeout", elapsed)
+	}
+}
+
+// TestResolveAdapterOverrideIsAuthoritative: a configured adapter path that
+// does not exist must surface as itself, not silently fall through to some
+// other adapter the search happens to find.
+func TestResolveAdapterOverrideIsAuthoritative(t *testing.T) {
+	t.Setenv("JEV_SUDACHI_ADAPTER", "/nonexistent/sudachi_backend.py")
+	if got := ResolveAdapter(); got != "/nonexistent/sudachi_backend.py" {
+		t.Errorf("ResolveAdapter() = %q, want the configured override", got)
+	}
+}
+
+// TestSudachiConfigAdapterIsAbsolute: when the adapter is found, the config
+// must carry an absolute path, or the backend breaks whenever the working
+// directory is not the repository root.
+func TestSudachiConfigAdapterIsAbsolute(t *testing.T) {
+	if ResolveAdapter() == "" {
+		t.Skip("adapter not present in this checkout")
+	}
+	cfg := SudachiConfig("core")
+	if len(cfg.Args) != 1 || !filepath.IsAbs(cfg.Args[0]) {
+		t.Errorf("SudachiConfig args = %v, want one absolute adapter path", cfg.Args)
 	}
 }
