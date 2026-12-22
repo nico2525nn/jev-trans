@@ -1,5 +1,5 @@
 # Build cache and tool scratch. The machine's /tmp is quota-limited, so the Go
-# cache lives here; see CONTRACTS.md.
+# cache lives here; see docs/contracts.md.
 .go/
 
 # Local build output
@@ -7,3 +7,7 @@
 
 # Captured API responses used while developing the UI
 /samples/
+
+# Local working notes, not part of the repository
+/plan.md
+/AGENTS.md

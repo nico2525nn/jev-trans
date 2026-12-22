@@ -1,6 +1,6 @@
 # JEV-Trans integration contracts
 
-Read `plan.md` for the specification. This file pins the **interfaces** that
+This file pins the **interfaces** that
 several packages share, so the slices can be built in parallel without drift.
 Nobody edits the contract files without changing every consumer.
 
